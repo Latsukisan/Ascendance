@@ -1,5 +1,5 @@
--- Plays effect files on a joint through the engine's effect player. The beta uses an effect container for
--- these that the retail hunter does not have.
+-- Plays effect files on a joint with the engine's effect player. The beta has an effect container for these, the
+-- base game's hunter does not.
 local core = require("ascendance.core")
 
 local fx = { live = {} }
@@ -34,8 +34,8 @@ local FINISHED = core.enum("via.effect.PlayerState", "Finished")
 local RAD = math.pi / 180
 local COLOR = sdk.find_type_definition("via.Color")
 
--- A parameter's type (0 float, 1 color, 2 ranged float, 3 bool, 4 string) has no setter, so the type and value
--- are written straight into the native object. The offsets come from retail code and are checked once.
+-- A parameter's type (0 float, 1 color, 2 ranged float, 3 bool, 4 string) has no setter, so type and value are
+-- written straight into the native object. The offsets are from the base game's code and checked once.
 local TYPE, VALUE, BOOL_VALUE, COLOR_AT = 0x2d, 0x10, 0x14, 0x28
 local typed
 
@@ -47,7 +47,7 @@ local function can_type()
         color:set_field("rgba", 0x12345678)
         probe:call(API.extern_color, color)
         typed = probe:read_dword(COLOR_AT) == 0x12345678
-        
+
         if not typed then
             core.fail("effect parameters", "parameter layout not as expected; colors and switches are not passed")
         end
@@ -56,9 +56,9 @@ local function can_type()
     return typed
 end
 
--- Applies the parameters of the effect provider entry. `switches` overrides named booleans.
+-- Applies the parameters of the effect's entry. `switches` overrides bools by name.
 local function externs(player, list, switches)
-    -- an untyped parameter would replace the effect's default with a float 0, so set none
+    -- without a type it would count as float 0 and replace the effect's default, so set none
     if not can_type() then
         return
     end
@@ -78,7 +78,7 @@ local function externs(player, list, switches)
 end
 
 -- spec: { path, parent or position, joint, offset, rotate (degrees), scale, externs, switches, detached }.
--- `detached` places the effect from its parent once and then leaves it there. Returns a handle, or nil.
+-- `detached` places the effect at its parent once and leaves it there. Returns a handle or nil.
 function fx.play(spec)
     local holder = core.resource("via.effect.EffectResource", spec.path)
     if not holder or not API.create or not API.set_resource then
@@ -107,10 +107,10 @@ function fx.play(spec)
         transform:call(API.set_world, spec.position)
     end
 
-    -- the beta applies roll (z), then pitch (x), then yaw (y) on the parent's axes, which is qY * qX * qZ
+    -- the beta rotates z, then x, then y on the parent's axes: qY * qX * qZ
     local x, y, z = r[1] * RAD / 2, r[2] * RAD / 2, r[3] * RAD / 2
     local sx, cx, sy, cy, sz, cz = math.sin(x), math.cos(x), math.sin(y), math.cos(y), math.sin(z), math.cos(z)
-    
+
     transform:call(API.set_local_rotation, Quaternion.new(cy * cx * cz + sy * sx * sz, cy * sx * cz + sy * cx * sz,
         sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz))
     transform:call(API.set_scale, Vector3f.new(s, s, s))
@@ -122,15 +122,15 @@ function fx.play(spec)
         core.guard("effect parameters", externs, player, spec.externs, spec.switches)
     end
 
-    -- fx.update starts the player later. A component added this frame is not ready yet, and Start is ignored
+    -- fx.update starts the player later. A component is not ready in the frame it is added, and Start does nothing
     -- until its resource has loaded.
-    local handle = { 
-        object = object, 
-        player = player, 
-        age = 0, 
-        frames = 0, 
+    local handle = {
+        object = object,
+        player = player,
+        age = 0,
+        frames = 0,
         started = false,
-        detach = spec.detached and spec.parent ~= nil 
+        detach = spec.detached and spec.parent ~= nil
     }
 
     fx.live[#fx.live + 1] = handle
@@ -144,7 +144,7 @@ function fx.stop(handle)
     end
 end
 
--- Removes the effect immediately. fx.stop lets a looping effect finish its cycle instead.
+-- Removes the effect immediately. Use fx.stop to let a loop finish its cycle.
 function fx.kill(handle)
     if handle and handle.player then
         handle.stopping, handle.stopped = true, 10
@@ -157,7 +157,7 @@ local function destroy(handle)
     handle.object, handle.player = nil, nil
 end
 
--- Removes finished effects. A stopped effect that never reports finishing is dropped after 5 seconds.
+-- Removes finished effects. Stopped ones that never report their end are dropped after 5 seconds.
 function fx.update(dt)
     for i = #fx.live, 1, -1 do
         local handle = fx.live[i]

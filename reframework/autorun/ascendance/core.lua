@@ -1,4 +1,4 @@
--- Shared helpers: game bindings, the local hunter's state for the frame, input and resources.
+-- Shared helpers: game bindings, the hunter's state per frame, input and resources.
 local core = { cfg = nil, player = nil }
 
 local CONFIG = "ascendance.json"
@@ -42,7 +42,7 @@ function core.fail(where, err)
     log.error("[Ascendance] " .. text)
 end
 
--- Runs fn and logs its error, so a broken feature cannot take down the game loop.
+-- Runs fn and logs its error instead of raising it.
 function core.guard(where, fn, ...)
     local ok, result = pcall(fn, ...)
     if not ok then
@@ -52,7 +52,7 @@ function core.guard(where, fn, ...)
     return ok and result or nil
 end
 
--- Resolves { type, method signature } pairs. A pair the running game lacks is left out, so check for nil.
+-- Resolves { type, method signature } pairs. Missing ones are left out, so check for nil.
 function core.api(decl)
     local out = {}
 
@@ -148,7 +148,7 @@ local ATTR_DIE = core.enum("app.HunterDef.ACTION_ATTR", "DIE")
 local ATTR_RESPAWN = core.enum("app.HunterDef.ACTION_ATTR", "RESPAWN")
 local STORY_HALT = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "STORY_HALT_FORCE_ACTION_END")
 
-local COMMAND = {} -- app.PlayerCommand.TYPE values, which follow the player's bindings
+local COMMAND = {} -- app.PlayerCommand.TYPE values, these follow the player's key bindings
 
 for _, name in ipairs({ "DODGE", "ATTACK_00", "ATTACK_01", "ATTACK_00_01", "ATTACK_SP", "ATTACK_SP_B",
     "ATTACK_SP_00", "ATTACK_SP_01", "ATTACK_SP_02", "KEEP_ATTACK_00", "KEEP_ATTACK_01", "KEEP_ATTACK_SP",
@@ -172,10 +172,10 @@ function core.delta_time()
     local now = os.clock()
     local dt = last_clock and now - last_clock or 0
     last_clock = now
-    return math.min(dt, 0.1) -- so a stall does not burn through the Boost timer
+    return math.min(dt, 0.1) -- so a stall does not use up the Boost timer
 end
 
--- The local hunter's state for this frame, or nil if there is no controllable hunter.
+-- State of the local hunter for this frame, or nil if there is none to control.
 function core.snapshot()
     local pm = sdk.get_managed_singleton("app.PlayerManager")
     local info = pm and pm:call(API.master)
@@ -198,8 +198,8 @@ function core.snapshot()
         return FLAG[name] ~= nil and hunter:call(API.continue_flag, FLAG[name]) == true
     end
 
-    -- The last two steps read fields on purpose. For a few seconds after a save loads, the entity's _Operation is
-    -- still empty and its getter faults instead of returning nil.
+    -- The last two are read as fields on purpose. For a few seconds after loading a save _Operation is still empty,
+    -- and its getter faults instead of returning nil.
     local commands
     local controller = API.info_controller and info:call(API.info_controller)
     local holder = controller and API.entity_holder and controller:call(API.entity_holder)
@@ -228,7 +228,7 @@ function core.snapshot()
     local event = events and API.event_playing and events:call(API.event_playing, true) == true
     local story_halt = API.table_flag and STORY_HALT and hunter:call(API.table_flag, STORY_HALT) == true
 
-    -- the cooking scene of the Portable BBQ Grill ("bonfire" in the game's code)
+    -- cooking scene of the Portable BBQ Grill ("bonfire" in the game's code)
     local cooking = action and API.in_cutscene and hunter:call(API.in_cutscene) == true and not flag("BONFIRE")
         and action:get_type_definition():is_a("app.PlayerCommonAction.cBonfireCooking")
 
@@ -240,10 +240,10 @@ function core.snapshot()
         hunter = hunter,
         commands = commands,
         camp = camp,
-        slider = flag("OPEN_ITEM_SLIDER") or flag("EGG_CARRYING"), -- what GaugeOpenManager._IsOpenGauge checks
-        -- the gauge and the timer are paused here
+        slider = flag("OPEN_ITEM_SLIDER") or flag("EGG_CARRYING"), -- same check as GaugeOpenManager._IsOpenGauge
+        -- gauge and timer are paused
         rest = fainted or camp or travel or tent or flag("BONFIRE") or attr(ATTR_MOUNTED) or story_halt or event,
-        -- Boost ends here
+        -- Boost ends
         halt = fainted or camp or travel or tent or flag("UNDER_WATER") or flag("EX_FIELD") or cooking,
         motion = motion,
         layer = layer,
@@ -271,7 +271,7 @@ function core.position(target)
     return object:call(API.object_transform):call(API.transform_position)
 end
 
--- core.command is true on the frame one of the game's input commands fires, core.keep while it is held.
+-- core.command is true on the frame a game command is triggered, core.keep while it is held.
 function core.command(p, name)
     return p.commands ~= nil and COMMAND[name] ~= nil and p.commands:call(API.check_normal, COMMAND[name]) == true
 end
@@ -280,8 +280,8 @@ function core.keep(p, name)
     return p.commands ~= nil and COMMAND[name] ~= nil and p.commands:call(API.check_keep, COMMAND[name]) == true
 end
 
--- True while there is movement input. The stick's strength alone misses the keyboard, so this also reads
--- cHunterActionArg.IsEnableInputWorldDir, which the game's own actions go by.
+-- True while there is movement input. The stick value alone misses the keyboard, so this also checks
+-- cHunterActionArg.IsEnableInputWorldDir, like the game's own actions.
 function core.stick(p)
     local context = API.hunter_context and p.hunter:call(API.hunter_context)
     local arg = context and API.action_arg and context:call(API.action_arg)
@@ -297,8 +297,8 @@ function core.stick(p)
     return input ~= nil and input:call(API.stick_magnitude) > 0.3
 end
 
--- Returns category, index of the hunter's current base action. The per-frame snapshot is taken before the
--- game's update, so code that runs later in the frame can already be one action ahead of it.
+-- Category and index of the current base action. The snapshot is taken before the game's update, so later in the
+-- frame it can be one action behind.
 function core.live_action(hunter)
     local controller = hunter:call(API.base_controller)
     local id = controller and controller:call(API.current_action)
@@ -334,7 +334,7 @@ function core.request_sub(hunter, set, name)
     return hunter:call(API.request, LAYER_SUB, id, false) == true
 end
 
--- Returns the resource holder the engine's setters expect, cached per path.
+-- Resource holder for the engine's setters, cached per path.
 local holders = {}
 
 function core.resource(resource_type, path)
@@ -352,8 +352,8 @@ function core.resource(resource_type, path)
     return holder
 end
 
--- Loading is asynchronous and the engine's setters do nothing on a resource that is still loading. A GUI's
--- view, for example, is built inside set_Asset or never.
+-- Loading is asynchronous, and the engine's setters do nothing with a resource that is still loading. A GUI, for
+-- example, builds its view in set_Asset or never.
 local warm_at
 
 function core.preload(list)
@@ -397,8 +397,8 @@ function core.attach_bank(motion, resource_path)
     return true
 end
 
--- Retail has no command for the Boost inputs, so they are read raw: a via.hid.GamePadButton mask for the pad
--- chord and virtual-key codes for the keyboard.
+-- The base game has no command for the Boost inputs, so they are read raw: a via.hid.GamePadButton mask for the
+-- pad, virtual key codes for the keyboard.
 local held, pressed = {}, {}
 
 function core.poll_input()

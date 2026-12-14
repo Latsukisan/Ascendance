@@ -1,5 +1,5 @@
--- Button guide and the training area's action log. A hosted move runs on a retail action that has its own
--- guide id, so the id is swapped for the beta's while the move plays. Rows that need Boost are hidden without it.
+-- Button guide and the training area's action log. A beta move runs on a base game action that has its own guide
+-- id, so the id is replaced while the move plays. Rows that need Boost are hidden without it.
 local core = require("ascendance.core")
 
 local guide = {}
@@ -19,10 +19,10 @@ local API = core.api {
 }
 
 local swapped -- address of the action whose guide id was replaced
-local covered -- the sub action's own guide id, restored afterwards
+local covered -- the sub action's own guide id, put back afterwards
 
--- The guide reads the id every frame, and any change of id adds a line to the training log. The carrier's own
--- id must never show, so this uses the action the hunter is in right now and not the script's older snapshot.
+-- The guide reads the id every frame, and every change adds a line to the training log. The carrier's id must never
+-- show, so this uses the current action, not the snapshot.
 local function swap(controller, p, weapon)
     local hunter = p.hunter
     local info = hunter:call(API.info)
@@ -45,7 +45,7 @@ local function swap(controller, p, weapon)
             sub:call(API.sub_set, -1)
         end
 
-        -- overrides whatever the carrier's own state requested
+        -- overrides what the carrier requested
         controller:set_field("_ProgramCallActionGuideID", call or -1)
 
         if call then
@@ -75,7 +75,7 @@ local function number(x)
     return ok and type(value) == "number" and value or nil
 end
 
--- True if the view has exactly the row's pad keys, in order, ignoring unused slots.
+-- True if the view has exactly the row's pad keys, in order. Unused slots are ignored.
 local function same_keys(keys, wanted, invalid)
     if not keys then
         return false
@@ -105,7 +105,7 @@ local function hide(param, weapon, rules)
         for _, row in ipairs(view and rows or {}) do
             if view:get_field("ActionGuideID") == row.transition and not weapon.guide_when(row.when)
                 and same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid) then
-                view:set_field("ViewType", 0) -- the game refills this every frame, so the row is only hidden for now
+                view:set_field("ViewType", 0) -- only hidden for this frame, the game refills it
             end
         end
     end

@@ -1,5 +1,5 @@
--- Loads the beta's sound trigger lists into the hunter's own sound container, once per hunter. That container
--- is the one HunterCharacter.callSoundTrigger and the motions' sound tracks use.
+-- Loads the beta's sound trigger lists into the hunter's sound container, once per hunter.
+-- HunterCharacter.callSoundTrigger and the motions' sound tracks use that container.
 local core = require("ascendance.core")
 local hud = require("ascendance.data.common").hud
 
@@ -25,8 +25,8 @@ local API = core.api {
 
 local PARAMETERS = "soundlib.SoundSubManager`1<soundlib.SoundGameParameterManager>"
 
--- Sets a global sound parameter for a while, then puts it back to its default. The beta does this with
--- SoundApplyRtpcByTriggerParam, which retail does not have.
+-- Sets a global sound parameter for a while, then back to its default. The beta has SoundApplyRtpcByTriggerParam
+-- for this, the base game does not.
 local timed = {}
 
 local function parameter(id, value)
@@ -49,8 +49,8 @@ function sound.parameter(id, value, seconds, after)
     end
 end
 
--- With `junction`, the trigger goes through the container's junction list, which picks the variant for the
--- state the motion's SoundJunctionTracks set. Without it, this plays like HunterCharacter.callSoundTrigger.
+-- With `junction`, the container's junction list picks the variant from the state set by the motion's
+-- SoundJunctionTracks. Without it, this is HunterCharacter.callSoundTrigger.
 function sound.trigger(hunter, id, junction)
     if junction and API.junction and API.object and API.component then
         local object = hunter:call(API.object)
@@ -68,7 +68,7 @@ end
 
 local ROOT = "Sound/UserData/"
 
--- { user file, type, one trigger id from it }
+-- { user file, type, one trigger id from the list }
 local LISTS = {
     { ROOT .. "11_TriggerInfoList/2_00_00/Hunter/HunterCmnGauntlet_TriggerInfoListData.user",
         "soundlib.SoundTriggerInfoListData", 2101543221 },
@@ -78,7 +78,7 @@ local LISTS = {
         "soundlib.SoundTriggerInfoListData", 1113993379 },
 }
 
--- The Long Sword effect bank has no wave data of its own. Without this second bank its sounds are silent.
+-- The Long Sword effect bank has no wave data. Its sounds are silent without this second bank.
 local MEDIA = { ROOT .. "12_Bank/2_00_00/Weapon/Wp03/Wp03_2_00_00_m_BankListData.user", "soundlib.SoundBankListData",
     "Wp03_Cmn_2_00_00_m" }
 
@@ -95,7 +95,7 @@ local function has_bank(container, name)
     return false
 end
 
--- Returns the wanted trigger ids the container already has.
+-- Which of the wanted trigger ids the container already has.
 local function known(container, wanted)
     local found, lists = {}, container:call(API.lists)
     for i = 0, lists and lists:call("get_Count") - 1 or -1 do

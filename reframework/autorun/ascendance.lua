@@ -30,7 +30,7 @@ end
 core.guard("install", guide.install, weapon_of)
 core.guard("install", combo.install, weapon_of)
 
--- Requests every resource up front so it is loaded by the time a component needs it.
+-- Requests all resources up front, so they are loaded by the time something needs them.
 local function preload()
     local list = { { "via.gui.GUIResource", common.hud.asset } }
     local b = common.bracer
@@ -71,11 +71,11 @@ re.on_pre_application_entry("UpdateBehavior", function()
         local dt = core.delta_time()
         local p = core.snapshot()
         local weapon = p and weapon_of(p)
-        if not weapon then -- no hunter, or a weapon that is not ported yet
+        if not weapon then -- no hunter, or a weapon that is not supported yet
             if p then
                 hud.hide()
             else
-                -- no hunter means title screen or quitting, so remove everything the mod added to the scene
+                -- title screen or quitting: remove everything the mod added to the scene
                 hud.destroy()
                 fx.clear()
             end
@@ -92,7 +92,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
         end
 
         core.poll_input()
-        -- guarded separately so one failing part does not stop the rest
+        -- separate guards, so one error does not stop the rest
         core.guard("sounds", sound.update, p)
         core.guard("boost", boost.update, dt, p)
         core.guard("bracer", bracer.update, p)

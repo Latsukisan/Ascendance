@@ -1,5 +1,5 @@
--- The Boost gauge. It is the beta's own GUI asset (ui025000, converted to the retail format), driven through
--- its named parameters the way the beta's app.GUI025000 does.
+-- The Boost gauge: the beta's GUI asset (ui025000, converted for the base game), driven by its named parameters
+-- like the beta's app.GUI025000 does.
 local core = require("ascendance.core")
 local boost = require("ascendance.boost")
 local spec = require("ascendance.data.common").hud
@@ -32,8 +32,8 @@ local API = core.api {
     riding = { "app.HunterCharacter", "get_IsPorterRiding()" },
 }
 
--- Whether the game's HUD is showing (no menu, event or HUD-less dialogue). The game's check only reads global
--- state, so any cGUIHudDisplayControl instance can answer it.
+-- Whether the game shows its HUD (no menu, event or dialogue without HUD). The check only reads global state, so
+-- any cGUIHudDisplayControl instance works.
 local control
 
 local function hud_on()
@@ -49,8 +49,8 @@ local function hud_on()
     return not control or control:call(API.hud_on) ~= false
 end
 
--- The two key guides under the gauge. The icon textures are written directly: UVSequenceNo selects the
--- device's icon set and UVPatternNo the key.
+-- The two key guides under the gauge. The icons are set directly: UVSequenceNo is the device's icon set,
+-- UVPatternNo the key.
 local GUIDE = core.api {
     child = { "via.gui.Control", "getObject(System.String)" },
     visible = { "via.gui.PlayObject", "set_Visible(System.Boolean)" },
@@ -81,7 +81,7 @@ local GUIDES = {
     },
 }
 
--- via.hid.GamePadButton bits of the Boost on chord and their app.GUIIconPad.ICON
+-- via.hid.GamePadButton bits of the Boost on chord, with their app.GUIIconPad.ICON
 local PAD_ICONS = {
     { 4096, core.enum("app.GUIIconPad.ICON", "L3") }, { 8192, core.enum("app.GUIIconPad.ICON", "R3") },
     { 256, core.enum("app.GUIIconPad.ICON", "L1") }, { 1024, core.enum("app.GUIIconPad.ICON", "R1") },
@@ -151,12 +151,12 @@ local function draw_guides()
         return
     end
 
-    -- a mouse click counts as the keyboard. Anything else counts as the pad, including INVALID before any input
+    -- a mouse click counts as keyboard, anything else as pad, including INVALID before the first input
     local device = manager:call(GUIDE.device)
     device = (device == KEYBOARD or device == MOUSE) and KEYBOARD or PAD
     guide_time = (guide_time or 0) + 1
 
-    -- refreshed every second in case the key config changed
+    -- every second, in case the key config changed
     if device == guide_device and guide_time < 60 then
         return
     end
@@ -192,8 +192,8 @@ local function draw_guides()
                 texture:call(GUIDE.pattern, pattern)
             end
 
-            -- The mark for a held key (type texture, pattern 4). In the beta only the keyboard key of the Boost Action row
-            -- has it. The three pad buttons have none.
+            -- The mark for a held key (type texture, pattern 4). In the beta only the keyboard key of Boost Action
+            -- has it, the three pad buttons do not.
             local mark = find(panel, "PNL_Icon00/tex_on00")
             if mark then
                 local held = on and device ~= PAD and i == 2 and n == 1
@@ -217,7 +217,7 @@ local function draw_guides()
             end
         end
 
-        -- the beta's label is empty too
+        -- empty in the beta too
         if row.text and GUIDE.message then
             row.text:call(GUIDE.message, "")
         end
@@ -225,7 +225,7 @@ local function draw_guides()
 end
 
 local params, sent, panels
-local gauge, timer -- the displayed values ramp toward their targets
+local gauge, timer -- displayed values, they move toward the real ones
 local mode, stock, open, linger, visible, smooth
 
 local function reset()
@@ -262,7 +262,7 @@ local function build()
 
     hud.object = object:add_ref()
     local gui = object:call(API.add, sdk.typeof("via.gui.GUI"))
-    gui:call(API.set_output, 1) -- same settings as the beta's GUI025000 prefab and the retail HUD prefabs
+    gui:call(API.set_output, 1) -- same settings as the beta's GUI025000 prefab and the base game's HUD prefabs
     gui:call(API.set_clear, true)
     gui:call(API.set_asset, holder)
     hud.gui, hud.holder, hud.retry = gui, holder, 0
@@ -295,8 +295,8 @@ local function set(kind, name, value, always)
     end
 end
 
--- Panels of the gauge's one-shot states. A panel has to be rewound to frame 0 before its state is set, or a
--- state left over from last time does not play again. The consume panel's path is a parameter of the asset.
+-- Panels of the gauge's one-shot states. A panel has to go back to frame 0 before its state is set, otherwise the
+-- same state does not play twice. The consume panel's path is a parameter of the asset.
 local PANEL = {
     State_DECIDE_INV = "PNL_ParamSetters/PNL_DECIDE_INV",
     State_GaugeHeal = "RootWindow/PNL_All/PNL_Scale/PNL_Pat00/PNL_GaugeAll/PNL_GaugeMain/PNL_GaugeParts00/PNL_GaugeMain00/PNL_BoostHeal",
@@ -320,7 +320,7 @@ local function panel(name)
     return found
 end
 
--- `idle`: skip if the panel is still playing, so the gain flashes are not restarted midway
+-- `idle`: skip while the panel is still playing, so the gain flash does not restart halfway
 local function flash(name, value, idle)
     local target = panel(name)
     if target and API.play_frame then
@@ -384,7 +384,7 @@ local function update(dt, p)
 
     ramp(timer, left, dt)
     set("set_float", "Gauge_Timer", timer.value)
-    set("set_uint", "Num_AddTimer", 0) -- the extra timers come from a beta-only skill
+    set("set_uint", "Num_AddTimer", 0) -- extra timers come from a skill only the beta has
 
     local current = gauge.value
 
@@ -414,8 +414,8 @@ local function update(dt, p)
 
     stock = math.floor(current / need)
 
-    -- Full size in combat, while boosting, with the item slider open or an egg carried, and for 5 seconds after
-    -- half combat. Small otherwise.
+    -- Full size in combat, while boosting, with the item slider open, while carrying an egg, and for 5 seconds
+    -- after half combat. Small otherwise.
     local ex = p.slider
 
     if linger > 0 then
@@ -437,7 +437,7 @@ local function update(dt, p)
     if guides then
         local usable = boost.gauge >= need and not boost.active and not p.camp
         set("set_state", "State_Guide00", usable and "FADE_IN" or "FADE_OUT")
-        -- no Boost Action prompt while riding or while the hunter cannot act, such as when knocked down
+        -- no Boost Action prompt while riding or when the hunter cannot act, e.g. knocked down
         local stuck = (API.restricted and p.hunter:call(API.restricted) == true)
             or (API.riding and p.hunter:call(API.riding) == true)
         local action = boost.available("ACTION") and not p.camp and not p.slider and not stuck
@@ -446,7 +446,7 @@ local function update(dt, p)
         if not action then
             set("set_state", "State_Guide01", "FADE_OUT")
         elseif was ~= "FADE_IN" and was ~= "FADE_IN2" then
-            set("set_state", "State_Guide01", hud.slider and "FADE_IN2" or "FADE_IN") -- FADE_IN2 when the slider just closed
+            set("set_state", "State_Guide01", hud.slider and "FADE_IN2" or "FADE_IN") -- FADE_IN2 right after the slider closed
         end
 
         core.guard("gauge guides", draw_guides)
@@ -493,8 +493,8 @@ function hud.update(dt, p)
     end
 
     if not hud.ready then
-        -- The engine builds the view inside set_Asset, and only if the asset has finished loading. Nothing retries, so
-        -- the asset is set again until the view exists.
+        -- The engine builds the view in set_Asset, and only if the asset is loaded. It never retries, so set the
+        -- asset again until there is a view.
         if hud.gui:call(API.is_ready) ~= true then
             hud.waited = (hud.waited or 0) + dt
             hud.retry = hud.retry + dt

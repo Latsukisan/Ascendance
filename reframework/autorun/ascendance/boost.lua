@@ -1,5 +1,5 @@
--- Boost gauge and timer. A port of the beta's app.cHunterBoostAbility, driven by the beta's own
--- BoostAbilityParam values from data/.
+-- Boost gauge and timer, ported from the beta's app.cHunterBoostAbility. The values are the beta's own
+-- BoostAbilityParam, see data/.
 local core = require("ascendance.core")
 
 local OFF, ON, ON_EMPTY = 0, 1, 2 -- cHunterBoostAbility.BoostCondition
@@ -11,15 +11,15 @@ local boost = {
     active = false,                  -- condition ~= OFF
     timer = 0, limit = 0, -- the timer counts up to its limit
     enabled = false, timeout = false,
-    add_count = 0, -- timer extensions used so far
-    interval = -1, -- cooldown before Boost can be switched on again
+    add_count = 0, -- timer extensions used
+    interval = -1, -- cooldown before the next Boost
     armor = -1, -- hyper armor time left
-    angry = false, -- the one-off gain for an enraged monster was given
-    refused = -1, decided = -1, -- while either runs, a refused input does not flash the gauge
-    -- set by the weapon module every frame and cleared after each update
-    keep = false, -- the current action holds Boost on past its timer
+    angry = false, -- already got the gain for an enraged monster
+    refused = -1, decided = -1, -- while one of these runs, a refused input does not flash the gauge
+    -- set by the weapon module every frame, cleared after each update
+    keep = false, -- the current action keeps Boost on
     motion_rate = 1, -- how fast the current motion drains the timer
-    events = {}, -- { kind, gauge, timer } entries for the HUD, which empties the list
+    events = {}, -- { kind, gauge, timer } for the HUD, which clears the list
 }
 
 boost.OFF, boost.ON, boost.ON_EMPTY = OFF, ON, ON_EMPTY
@@ -38,7 +38,7 @@ local VIBRATION = core.api {
 -- Guid of app.PlCommonPadVibration.BOOST_ON
 local BOOST_ON = { 0x0afb6ffc, 0xa45b, 0x4fc8, 0x82, 0xd4, 0x75, 0x40, 0x18, 0x33, 0x47, 0x7e }
 
--- The pad rumble when Boost switches on.
+-- Pad rumble for Boost on.
 local function vibrate()
     local manager = sdk.get_managed_singleton("app.AppPadVibrationManager")
     if not manager or not VIBRATION.request then
@@ -83,8 +83,8 @@ function boost.setup(rules)
     boost.refused, boost.decided = -1, -1
 end
 
--- The gauge goes back to its initial value and Boost ends, as the beta does after a scene load and on
--- entering or leaving the training area.
+-- Resets the gauge to its initial value and ends Boost. The beta does this after a scene load and when entering or
+-- leaving the training area.
 function boost.reset()
     if not boost.rules then
         return
@@ -139,12 +139,11 @@ function boost.available(usage)
         return false
     end
 
-    -- Boost cannot be switched on during its cooldown, or where it would end at once (camps)
+    -- not during the cooldown, or where it would end immediately (camps)
     return usage ~= "BOOST" or (boost.interval < 0 and not boost.halted)
 end
 
--- Flashes the gauge when the input cannot be paid for. Call it when the command is pressed, before anything
--- spends the gauge.
+-- Flashes the gauge if there is not enough for the input. Call it on the press, before spending anything.
 function boost.input(usage)
     if not boost.rules or boost.refused >= 0 or boost.decided >= 0 or boost.gauge >= boost.cost(usage) then
         return
@@ -154,8 +153,8 @@ function boost.input(usage)
     boost.refused = boost.rules.param.ErrorInputIntervalTime
 end
 
--- Time is spent by moving the timer forward. boost.add_timer refunds it, and a refund larger than the
--- elapsed time extends the limit.
+-- Spending time moves the timer forward. boost.add_timer gives time back, and anything beyond the elapsed time
+-- extends the limit.
 local function consume_timer(amount)
     if not boost.enabled or amount == 0 then
         return
@@ -183,7 +182,7 @@ function boost.add_timer(amount)
     return amount
 end
 
--- Callers must check boost.available first. `quiet` skips the rumble when the motion already has its own.
+-- Check boost.available first. `quiet` skips the rumble, for motions that have their own.
 function boost.request(usage, quiet)
     local u = row(usage)
 
@@ -242,7 +241,7 @@ function boost.request(usage, quiet)
     return true
 end
 
--- Fixed gains, such as part breaks and wounds.
+-- Fixed gains (part breaks, wounds).
 function boost.add(kind)
     local a = boost.rules.add[kind]
     if not a then
@@ -255,7 +254,7 @@ function boost.add(kind)
     emit("gain", boost.gauge - before, timer)
 end
 
--- Gain from a hit on a monster. `attack` is _FixAttack + _OriginalAttack of the attack that landed.
+-- Gain for a hit on a monster. `attack` is _FixAttack + _OriginalAttack of that attack.
 function boost.on_hit(attack, is_boss, weak_part, weak_scar)
     local rules = boost.rules
     local param, per_attack = rules.param, rules.attack
@@ -298,8 +297,8 @@ local KEY_UTIL = sdk.find_type_definition("app.TargetAccessKeyUtil")
 local KEY_PLAYER = core.enum("app.TARGET_ACCESS_KEY.CATEGORY", "PLAYER")
 local KEY_NPC = core.enum("app.TARGET_ACCESS_KEY.CATEGORY", "NPC")
 
--- Returns "" for the local hunter's own wound, "_NOT_USERCONTROL" for another hunter's within range, and nil
--- when nobody gets credit (palico, monster, trap).
+-- Returns "" if the local hunter made the wound, "_NOT_USERCONTROL" for another hunter in range, and nil if nobody
+-- gets credit (palico, monster, trap).
 local function scar_owner(p, category, index)
     if (category ~= KEY_PLAYER and category ~= KEY_NPC) or index < 0 then
         return nil
@@ -333,8 +332,7 @@ local START = core.api {
     player = { "app.cMasterPlayerControllerEntity", "entityStart()" },
 }
 
--- Hooks what feeds the gauge: hits on monsters and wound state changes. `usable(p)` says whether the local
--- hunter has Boost.
+-- Hooks everything that fills the gauge: hits and wounds. `usable(p)` tells if the local hunter has Boost.
 function boost.install(usable)
     local function hunter()
         local p = core.player
@@ -396,7 +394,8 @@ function boost.install(usable)
                 suffix = ""
 
                 if before and keyed then
-                    -- the attacker key arrives by reference. If it cannot be read, the wound counts as the hunter's own
+                    -- the attacker key is passed by reference. If it cannot be read, count the wound as the
+                    -- hunter's own
                     local ok, owner = pcall(function()
                         return scar_owner(p, sdk.get_native_field(args[4], KEY, "Category"),
                             sdk.get_native_field(args[4], KEY, "UniqueIndex")) or false
@@ -429,7 +428,7 @@ function boost.install(usable)
         end)
     end
 
-    -- the game sets up a new hunter status here, e.g. when a save is loaded from the title screen
+    -- new hunter status, e.g. after loading a save from the title screen
     if START.player then
         sdk.hook(sdk.find_type_definition("app.cMasterPlayerControllerEntity"):get_method(START.player), function()
             boost.setup(boost.rules)

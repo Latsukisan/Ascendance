@@ -1,5 +1,5 @@
--- Recommended combos in the training area. The beta shows three Boost combos while Boost is on, so this
--- repoints the three combo rows at the Boost rows the build adds, and back again when Boost ends.
+-- Recommended combos in the training area. The beta shows three Boost combos while Boost is on, so this points the
+-- three combo rows to the added Boost rows, and back when Boost ends.
 local core = require("ascendance.core")
 
 local combo = {}
@@ -12,13 +12,13 @@ local API = core.api {
     values = { "ace.user_data.ExcelUserData", "get_Values()" },
 }
 
-local ID, NAME = "_ComboID", "_ComboName" -- every weapon's combo row class has these fields
+local ID, NAME = "_ComboID", "_ComboName" -- same fields in every weapon's combo row class
 
 local shown -- true: Boost combos, false: the game's own, nil: not known yet
 local broken
 
--- rules.rows[i] = { id, name, base_id, base_name }. Names are Guids stored as four dwords.
--- Writes nothing unless every row holds one of its two known ids.
+-- rules.rows[i] = { id, name, base_id, base_name }. Names are Guids as four dwords. Writes nothing unless every row
+-- has one of its two known ids.
 local function point(rules, boosted)
     local manager = sdk.get_managed_singleton("app.VariousDataManager")
     local setting = manager and manager:call(API.setting)
@@ -36,7 +36,7 @@ local function point(rules, boosted)
         local row = values:get_element(i - 1)
         local td = row and row:get_type_definition()
         local id, name = td and td:get_field(ID), td and td:get_field(NAME)
-        
+
         if not id or not name then
             return false
         end
@@ -48,12 +48,12 @@ local function point(rules, boosted)
             return false
         end
 
-        writes[#writes + 1] = { 
-            row, 
-            id_at, 
-            name_at, 
+        writes[#writes + 1] = {
+            row,
+            id_at,
+            name_at,
             boosted and entry.id or entry.base_id,
-            boosted and entry.name or entry.base_name 
+            boosted and entry.name or entry.base_name
         }
     end
 
@@ -95,7 +95,7 @@ function combo.install(weapon_of)
             end
 
             shown = want
-            sdk.to_managed_object(args[2]):set_field("_ComboLastDispWeaponType", -1) -- makes the screen rebuild its lines
+            sdk.to_managed_object(args[2]):set_field("_ComboLastDispWeaponType", -1) -- forces the screen to rebuild its lines
         end)
     end)
 end

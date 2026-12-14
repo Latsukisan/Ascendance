@@ -1,5 +1,5 @@
--- The Boost Bracer on the hunter's arm, built from the beta's model, material, animation bank and effects.
--- The beta drives it with a component (app.HunterGauntlet) that retail lacks, so this file does that work.
+-- The Boost Bracer on the hunter's arm, with the beta's model, materials, animations and effects. The beta has a
+-- component for it (app.HunterGauntlet). The base game does not, so this file does that job.
 local core = require("ascendance.core")
 local boost = require("ascendance.boost")
 local fx = require("ascendance.fx")
@@ -8,8 +8,8 @@ local spec = require("ascendance.data.common").bracer
 
 local bracer = { object = nil, owner = nil, layer = nil, state = nil, failed = false }
 local glow, range, range_idle, range_option, range_keep, track_key, track_frame
-local cue -- the trigger window's sparkles, see bracer.cue
-local RESTART = 10 -- frames a motion has to jump back to count as played again
+local cue -- sparkles of the trigger window, see bracer.cue
+local RESTART = 10 -- a motion that jumps back this many frames was restarted
 
 local API = core.api {
     create = { "via.GameObject", "create(System.String, via.Folder)" },
@@ -41,21 +41,21 @@ local API = core.api {
     set_parts = { "via.render.Mesh", "setPartsEnable(System.UInt64, System.Boolean)" },
 }
 
--- { trigger played with the effect, trigger played when it ends }. Each id is the hash of "EFF_START_" or
--- "EFF_STOP_" plus the GUID of the effect's entry in epvr_hm_gauntlet, which is what the beta fires.
+-- { start sound, stop sound }. An id is the hash of "EFF_START_" or "EFF_STOP_" + the GUID of the effect's entry in
+-- epvr_hm_gauntlet.
 local EFFECT_SOUND = {
-    PL_GAUNTLET_BOOSTING = { 2101543221, 2069489993 }, -- boost_start_loop, then boost_end which also stops the loop
+    PL_GAUNTLET_BOOSTING = { 2101543221, 2069489993 }, -- boost_start_loop, boost_end (also stops the loop)
     PL_GAUNTLET_BOOST_REINFORCE = { 1967292974, 1201306593 }, -- boost_strong_loop and its stop
     PL_GAUNTLET_BOOST_PASSIVE_TIMING = { 2376493024, 1783421180 }, -- boost_passive_loop and its stop
     PL_GAUNTLET_BOOST_TRIGGER = { 1279173042 },                    -- boost_trigger
 }
 
-local sounding = {} -- loops that were started and not yet stopped
+local sounding = {} -- loops that are playing
 local RAD = math.pi / 180
-local ANCHOR = "Slg_Base" -- the joint of the slinger part the bracer hangs from
+local ANCHOR = "Slg_Base" -- slinger joint the bracer is attached to
 local ROOT_CONTINUANCE = core.enum("via.motion.RootPlayMode", "Continuance")
 
--- Stops an effect's loop sound if it was started. If the hunter is gone, the stop is sent from the next one.
+-- Stops an effect's loop sound. If the hunter is gone, the next one sends the stop.
 local owed = {}
 
 local function hush(id, hunter)
@@ -141,10 +141,10 @@ local function build(p)
     local render = object:call(API.add, sdk.typeof("via.render.Mesh"))
     render:call(API.set_mesh, mesh)
     render:call(API.set_material, material)
-    
+
     local motion = object:call(API.add, sdk.typeof("via.motion.Motion"))
 
-    -- without the skeleton mask the motions pose every joint, arm joints included, and pull the bracer off the arm
+    -- without the skeleton mask the motions move every joint, arm included, and the bracer comes off the arm
     if API.skeleton_mask then
         motion:call(API.skeleton_mask, true)
     end
@@ -162,7 +162,7 @@ local function build(p)
 
         layer:call(API.set_constraints, constraints)
         layer:call(API.constraint_blend, 1.0)
-        
+
         component:call(API.constraint_layers, 1)
         component:call(API.set_constraint_layer, 0, layer)
     end
@@ -172,8 +172,8 @@ local function build(p)
     return true
 end
 
--- The model holds four parts (closed or opened, mini or old model) and shows one.
--- ponytail: the beta picks mini, old or none from the equipped arm armor. Here it is the bracer_style setting.
+-- The model has four parts (closed or opened, mini or old model) and shows one of them.
+-- ponytail: the beta picks mini, old or none from the arm armor, here it is the bracer_style setting.
 local function parts(open)
     local style = core.cfg.bracer_style or 0
     local want = open and (style == 1 and 3 or 1) or (style == 1 and 2 or style == 2 and -1 or 0)
@@ -199,8 +199,8 @@ local function switches(option)
     end
 end
 
--- Plays one of the bracer's effects by its app.EffectID_Common.ID name. Without a parent it goes on the joint
--- its entry names, on the bracer if it has that joint and on the hunter's arm otherwise.
+-- Plays a bracer effect by its app.EffectID_Common.ID name. Without a parent it uses the joint from its entry, on
+-- the bracer if it has that joint, else on the hunter's arm.
 local function effect(id, option, parent, joint, offset, rotate, scale, quiet)
     local e = spec.effects[id]
     if not e or not bracer.object then
@@ -230,8 +230,8 @@ end
 
 bracer.effect = effect
 
--- Restarts a looping effect that has played out.
--- ponytail: at most once a second, in case an effect reports its end early.
+-- Restarts a looping effect that has ended.
+-- ponytail: once a second at most, in case an effect reports its end too early.
 local restarted = {}
 
 local function loop(handle, id, option)
@@ -248,8 +248,7 @@ local function loop(handle, id, option)
     return effect(id, option, nil, nil, nil, nil, nil, handle ~= nil) -- only the first start plays the sound
 end
 
--- The sparkles that show Boost can be triggered now. Call it every frame with whether the weapon's trigger
--- window is open.
+-- Sparkles while Boost can be triggered. Call it every frame with whether the trigger window is open.
 function bracer.cue(open, hunter)
     if open and not cue then
         cue = effect("PL_GAUNTLET_BOOST_PASSIVE_TIMING")
@@ -260,16 +259,16 @@ function bracer.cue(open, hunter)
     end
 end
 
--- Restarts the Boost effect and its sound. The beta does this whenever the chord is pressed, even while Boost
--- is already on.
+-- Restarts the Boost effect and its sound. The beta does this on every press of the chord, even with Boost already
+-- on.
 function bracer.reignite()
     fx.stop(glow)
-    -- no stop sound here: the "boost end" voice shares a culling group (limit 1) with the start sound and would
-    -- make the next start get dropped
+    -- no stop sound here: "boost end" is in the same culling group (limit 1) as the start sound, so the next start
+    -- would be dropped
     glow = nil
 end
 
--- A one-shot effect placed on the hunter or the weapon.
+-- One-shot effect on the hunter or the weapon.
 local function trigger(p, t)
     local parent
 
@@ -285,15 +284,15 @@ local function trigger(p, t)
     end
 end
 
--- Replays the bracer tracks of the motion being played, since converted motions cannot carry them. `entry`
--- comes from a weapon's data table. `filters` is the set of motion sequence filters that are on.
+-- Plays the bracer tracks of the current motion, which converted motions cannot have. `entry` is from a weapon's
+-- data table, `filters` are the motion sequence filters that are on.
 function bracer.tracks(p, entry, filters)
     if not bracer.object then
         return
     end
 
     local key = entry and (p.bank * 4096 + p.motion_id) or nil
-    -- a trigger fires once per play of the motion. Only a new motion or a jump back in frames lets it fire again
+    -- a trigger fires once, until the motion changes or jumps back
     local from = (key ~= nil and key == track_key and p.frame >= track_frame - RESTART) and track_frame or -1
     local inside
 
@@ -316,7 +315,7 @@ function bracer.tracks(p, entry, filters)
         range_idle, range_keep = 0, inside.keep
 
         if range and inside.option ~= range_option then
-            -- the track's switch changed. The effect is restarted with the new switch and its loop sound keeps playing
+            -- the track's switch changed: restart the effect with the new one, the loop sound keeps playing
             fx.stop(range)
             range = effect(inside.id, inside.option, nil, nil, nil, nil, nil, true)
         end
@@ -325,7 +324,7 @@ function bracer.tracks(p, entry, filters)
     elseif range then
         range_idle = range_idle + 1
 
-        -- the effect may linger for continue_frames after its track ends
+        -- the effect may stay for continue_frames after its track ends
         if not range_keep or range_idle > spec.continue_frames then
             fx.stop(range)
             hush("PL_GAUNTLET_BOOST_REINFORCE", p.hunter)
@@ -336,8 +335,8 @@ function bracer.tracks(p, entry, filters)
     track_key, track_frame = key, math.max(p.frame, from)
 end
 
--- Turns the bracer's wing joint as the motion's track asks: x clamped to -90..90, y to -45..80, applied as
--- qY(-y) * qX(x) * qZ(-z). Must run after the motions (late update).
+-- Rotates the bracer's wing joint from the motion's track: x in -90..90, y in -45..80, applied as qY(-y) * qX(x) *
+-- qZ(-z). Must run after the motions (late update).
 local function wing(x, y, z)
     local joint = bracer.object:call(API.transform):call(API.joint, spec.control_joint)
     if not joint then
@@ -381,7 +380,7 @@ function bracer.update(p)
         core.guard("bracer sound", sound.trigger, p.hunter, stop)
     end
 
-    -- a change of armor destroys the slinger part and the bracer with it, so build it again
+    -- changing armor destroys the slinger part and the bracer with it, so build it again
     if bracer.object and (not core.same(bracer.owner, p.hunter) or (API.valid and bracer.object:call(API.valid) ~= true)) then
         bracer.destroy(p.hunter)
     end
@@ -405,7 +404,7 @@ function bracer.update(p)
         end
     end
 
-    -- the Motion component gets its layer a few frames after it is added
+    -- the Motion component has no layer for a few frames after it is added
     local layer = bracer.layer or bracer.motion:call(core.API.layer, 0)
     bracer.layer = layer
 
@@ -429,7 +428,7 @@ function bracer.update(p)
             play("close")
         end
 
-        -- the opened parts stay until the closing motion has played out
+        -- keep the opened parts until the closing motion is done
         if bracer.state ~= "close" or ended() then
             parts(false)
         end

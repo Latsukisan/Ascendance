@@ -3098,7 +3098,7 @@ return {
       blend = {0, 4, 1, 0},
     },
   },
-  retail_windows = {
+  base_windows = {
     [1] = {
       BoostAction = {
         {48.0, 70.0},
