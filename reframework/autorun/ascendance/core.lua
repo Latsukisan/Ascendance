@@ -127,6 +127,7 @@ local API = core.api {
     health_manager = { "app.cHunterHealth", "get_HealthMgr()" },
     health_value = { "app.cHealthManager", "get_Health()" },
     event_playing = { "app.AppEventManager", "isEventPlaying(System.Boolean)" },
+    dialogue_flag = { "app.DialogueManager", "checkContinueFlag(app.DialogueManager.CONTINUE_FLAG)" },
     character_object = { "app.CharacterBase", "get_GameObject()" },
     object_transform = { "via.GameObject", "get_Transform()" },
     transform_position = { "via.Transform", "get_Position()" },
@@ -147,6 +148,7 @@ local ATTR_MOUNTED = core.enum("app.HunterDef.ACTION_ATTR", "BATTLE_RIDING")
 local ATTR_DIE = core.enum("app.HunterDef.ACTION_ATTR", "DIE")
 local ATTR_RESPAWN = core.enum("app.HunterDef.ACTION_ATTR", "RESPAWN")
 local STORY_HALT = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "STORY_HALT_FORCE_ACTION_END")
+local TOP_DIALOGUE = core.enum("app.DialogueManager.CONTINUE_FLAG", "TOP_DIALOGUE_PLAYING")
 
 local COMMAND = {} -- app.PlayerCommand.TYPE values, these follow the player's key bindings
 
@@ -227,6 +229,9 @@ function core.snapshot()
     local events = sdk.get_managed_singleton("app.AppEventManager")
     local event = events and API.event_playing and events:call(API.event_playing, true) == true
     local story_halt = API.table_flag and STORY_HALT and hunter:call(API.table_flag, STORY_HALT) == true
+    local dialogues = sdk.get_managed_singleton("app.DialogueManager")
+    local dialogue = dialogues and API.dialogue_flag and TOP_DIALOGUE
+        and dialogues:call(API.dialogue_flag, TOP_DIALOGUE) == true
 
     -- cooking scene of the Portable BBQ Grill ("bonfire" in the game's code)
     local cooking = action and API.in_cutscene and hunter:call(API.in_cutscene) == true and not flag("BONFIRE")
@@ -242,7 +247,8 @@ function core.snapshot()
         camp = camp,
         slider = flag("OPEN_ITEM_SLIDER") or flag("EGG_CARRYING"), -- same check as GaugeOpenManager._IsOpenGauge
         -- gauge and timer are paused
-        rest = fainted or camp or travel or tent or flag("BONFIRE") or attr(ATTR_MOUNTED) or story_halt or event,
+        rest = fainted or camp or travel or tent or flag("BONFIRE") or attr(ATTR_MOUNTED) or story_halt or event
+            or dialogue,
         -- Boost ends
         halt = fainted or camp or travel or tent or flag("UNDER_WATER") or flag("EX_FIELD") or cooking,
         motion = motion,
