@@ -16,7 +16,11 @@ local API = core.api {
     set_id = { "app.HunterCharacter.cCurActionInfo", "set_ActionGuideID(System.Int32)" },
     own_id = { "app.cHunterBaseActionBase", "get_ActionGuideID()" },
     action = { "ace.cActionController", "get_CurrentAction()" },
+    play_guide_tab = { "app.GUI600200PartsContentsList", "setupTab(System.Int32, System.Int32)" },
 }
+
+local GUID_SIZE = 16
+local ARRAY_DATA = 0x20 -- offset of the first element in a managed array
 
 local swapped -- address of the action whose guide id was replaced
 local covered -- the sub action's own guide id, put back afterwards
@@ -143,6 +147,29 @@ function guide.install(weapon_of)
             hide(object:get_field("_CurrentProgramCallActionGuideParam"), weapon, rules)
         end)
     end
+end
+
+-- Labels of the play guide's Boost tabs.
+function guide.label_tabs(tabs)
+    local list = sdk.find_type_definition("app.GUI600200PartsContentsList")
+    local labels = list and list:get_field("_TabMsgs")
+    if not labels or not API.play_guide_tab then
+        return
+    end
+
+    sdk.hook(list:get_method(API.play_guide_tab), function()
+        core.guard("play guide", function()
+            local guids = labels:get_data(nil)
+
+            for _, tab in ipairs(tabs) do
+                if guids and tab.index < guids:get_size() then
+                    for k = 1, 4 do
+                        guids:write_dword(ARRAY_DATA + tab.index * GUID_SIZE + 4 * (k - 1), tab.name[k])
+                    end
+                end
+            end
+        end)
+    end)
 end
 
 return guide
