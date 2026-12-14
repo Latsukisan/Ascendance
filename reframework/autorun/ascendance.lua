@@ -29,6 +29,7 @@ end
 
 core.guard("install", guide.install, weapon_of)
 core.guard("install", guide.label_tabs, common.play_guide.tabs)
+core.guard("install", guide.mark_new, common.play_guide.new)
 core.guard("install", combo.install, weapon_of)
 
 -- Requests all resources up front, so they are loaded by the time something needs them.

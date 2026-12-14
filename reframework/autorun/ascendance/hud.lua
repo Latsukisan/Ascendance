@@ -92,13 +92,7 @@ local ACTION_KEYS = { core.enum("app.PlayerKey.PAD", "ATTACK_SP_B"), core.enum("
     core.enum("app.PlayerKey.PAD", "ATTACK_01") }
 local guides, guide_device, guide_time
 
-local function find(node, path)
-    for name in path:gmatch("[^/]+") do
-        node = node and node:call(GUIDE.child, name)
-    end
-
-    return node
-end
+local find = core.find_control
 
 local function reveal(object, on)
     object:call(GUIDE.visible, on)

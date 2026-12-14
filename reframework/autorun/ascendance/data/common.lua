@@ -191,5 +191,48 @@ return {
         name = {1215610606, 1286597664, 2657429132, 1635287958},
       },
     },
+    new = {
+      weapon = {
+        pages = {
+          [28] = true,
+          [29] = true,
+          [30] = true,
+          [447] = true,
+          [448] = true,
+          [449] = true,
+          [612] = true,
+          [450] = true,
+          [451] = true,
+          [452] = true,
+          [590] = true,
+          [453] = true,
+          [454] = true,
+          [560] = true,
+          [561] = true,
+          [562] = true,
+        },
+        tabs = {
+          [448] = true,
+        },
+        categories = {
+        },
+      },
+      general = {
+        pages = {
+          [213] = true,
+          [234] = true,
+          [214] = true,
+          [215] = true,
+          [216] = true,
+          [217] = true,
+        },
+        tabs = {
+          [213] = true,
+        },
+        categories = {
+          [213] = true,
+        },
+      },
+    },
   },
 }

@@ -19,6 +19,27 @@ local API = core.api {
     play_guide_tab = { "app.GUI600200PartsContentsList", "setupTab(System.Int32, System.Int32)" },
 }
 
+-- The play guide of the menu: the left list has the categories, the other one the pages of a tab.
+local PLAY = core.api {
+    tabs = { "app.GUI600200PartsContentsList", "setupCategory()" },
+    page = { "app.GUI600200PartsContentsList", "updateListItem(System.Int32, via.gui.SelectItem, System.Int32)" },
+    pages_owner = { "app.GUI600200PartsContentsList", "get_MyOwner()" },
+    dots = { "app.GUI600200PartsContentsList", "get__PartsDotTab()" },
+    category = { "app.GUI600200PartsCategoryList", "updateListItem(System.Int32, via.gui.SelectItem, System.Int32)" },
+    categories_owner = { "app.GUI600200PartsCategoryList", "get_MyOwner()" },
+    mode = { "app.GUI600200", "get_Mode()" },
+    data = { "app.GUI600200", "get_DataLists()" },
+    selected = { "app.GUI600200", "get_CurrentCategoryIndex()" },
+    steps = { "app.GUI600200.WPTData", "get_Datas()" },
+    id = { "app.user_data.WeaponTutorial.cData", "get_DataId()" },
+    dot_color = { "app.cGUIDotTab", "setColor(System.Int32, app.cGUIDotTab.DotColorType)" },
+    pattern = { "via.gui.Control", "set_StatePattern(System.UInt32)" },
+}
+
+local WEAPON_PAGES = core.enum("app.GUI600200.MODE", "WEAPON")
+local YELLOW = core.enum("app.cGUIDotTab.DotColorType", "YELLOW")
+local BLUE = core.enum("app.cGUIDotTab.DotColorType", "BLUE")
+
 local GUID_SIZE = 16
 local ARRAY_DATA = 0x20 -- offset of the first element in a managed array
 
@@ -169,6 +190,87 @@ function guide.label_tabs(tabs)
                 end
             end
         end)
+    end)
+end
+
+local function at(list, i)
+    return list and i >= 0 and i < list:call("get_Count") and list:call("get_Item", i) or nil
+end
+
+-- Runs fn(list part, index, item) after a method of the play guide, with the method's own arguments.
+local function after(type_name, method, fn)
+    local part, index, item
+
+    sdk.hook(sdk.find_type_definition(type_name):get_method(method), function(args)
+        part, index, item = args[2], args[3], args[4]
+    end, function(retval)
+
+        core.guard("play guide", fn, sdk.to_managed_object(part), index, item)
+        return retval
+    end)
+end
+
+-- The beta shows the pages it added in blue: their boxes, the dot of their tab and the name of their category.
+-- new = { weapon = marks, general = marks }, marks = { pages, tabs, categories }, each a set of page ids. A tab or a
+-- category is known by its first page.
+function guide.mark_new(new)
+    if not (PLAY.tabs and PLAY.page and PLAY.category and PLAY.pattern and PLAY.dot_color) then
+        return
+    end
+
+    local function marks(owner)
+        return owner:call(PLAY.mode) == WEAPON_PAGES and new.weapon or new.general
+    end
+
+    local function first_page(tab)
+        local row = at(tab, 0)
+        local page = row and at(row:call(PLAY.steps), 0)
+        return page and page:call(PLAY.id)
+    end
+
+    local function paint(control, blue)
+        if control then
+            control:call(PLAY.pattern, blue and 1 or 0)
+        end
+    end
+
+    after("app.GUI600200PartsContentsList", PLAY.tabs, function(part)
+        local owner = part:call(PLAY.pages_owner)
+        local tabs = at(owner:call(PLAY.data), owner:call(PLAY.selected))
+        local count = tabs and tabs:call("get_Count") or 0
+
+        -- a single tab has no dots
+        for i = 0, count > 1 and count - 1 or -1 do
+            local blue = marks(owner).tabs[first_page(at(tabs, i))]
+            part:call(PLAY.dots):call(PLAY.dot_color, i, blue and BLUE or YELLOW)
+        end
+    end)
+
+    after("app.GUI600200PartsContentsList", PLAY.page, function(part, index, item)
+        local owner = part:call(PLAY.pages_owner)
+        local tabs = at(owner:call(PLAY.data), owner:call(PLAY.selected))
+        local row = at(at(tabs, part:get_field("_LoaderTabIndex")), sdk.to_int64(index) & 0xFFFFFFFF)
+        local steps = row and row:call(PLAY.steps)
+        local box = core.find_control(sdk.to_managed_object(item), "PNL_List00")
+        if not steps or not box then
+            return
+        end
+
+        -- a page without follow-ups may use either kind of box
+        for i = 0, steps:call("get_Count") - 1 do
+            local blue = marks(owner).pages[at(steps, i):call(PLAY.id)]
+            paint(core.find_control(box, "PNL_List_2line/PNL_List_2line_" .. i + 1), blue)
+
+            if i == 0 then
+                paint(core.find_control(box, "PNL_List_1line"), blue)
+            end
+        end
+    end)
+
+    after("app.GUI600200PartsCategoryList", PLAY.category, function(part, index, item)
+        local owner = part:call(PLAY.categories_owner)
+        local tabs = at(owner:call(PLAY.data), sdk.to_int64(index) & 0xFFFFFFFF)
+        paint(sdk.to_managed_object(item), marks(owner).categories[first_page(at(tabs, 0))])
     end)
 end
 

@@ -103,6 +103,7 @@
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_iai_kijin_strong_success_mikiri.vsrc.21
 * natives/STM/gui/colorpreset.gcp.2
   natives/STM/gui/ui020000/ui025000/ui025000.gui.850041
+* natives/STM/gui/ui600000/ui600200/ui600200.gui.850041
 * natives/STM/gui/ui_font/ift_iconfont_00.ift.7
   natives/STM/gui/ui_material/ui020000/mat025000_0.mdf2.45
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0096.mov.1

@@ -131,9 +131,19 @@ local API = core.api {
     character_object = { "app.CharacterBase", "get_GameObject()" },
     object_transform = { "via.GameObject", "get_Transform()" },
     transform_position = { "via.Transform", "get_Position()" },
+    gui_child = { "via.gui.Control", "getObject(System.String)" },
 }
 
 core.API = API
+
+-- Element of a screen by its path below a panel, or nil.
+function core.find_control(node, path)
+    for name in path:gmatch("[^/]+") do
+        node = node and node:call(API.gui_child, name)
+    end
+
+    return node
+end
 
 local LAYER_BASE = core.enum("app.AppActionDef.LAYER", "BASE")
 local LAYER_SUB = core.enum("app.AppActionDef.LAYER", "SUB")
