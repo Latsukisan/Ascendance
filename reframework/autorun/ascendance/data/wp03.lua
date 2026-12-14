@@ -772,6 +772,24 @@ return {
           },
         },
       },
+      effect_sounds = {
+        {
+          frame = 15.0,
+          to = 25.0,
+          trigger = 1113993379,
+          stop = nil,
+          when = nil,
+          unless = 12,
+        },
+        {
+          frame = 15.0,
+          to = 25.0,
+          trigger = 411004640,
+          stop = nil,
+          when = 12,
+          unless = nil,
+        },
+      },
       blend = {0, 10, 1, 0},
       blend_from = {
         [60] = {15, 2, 1, 0},
@@ -1033,6 +1051,16 @@ return {
           scale = 1.0,
           after_rotation = false,
           option = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
+      effect_sounds = {
+        {
+          frame = 15.0,
+          to = 25.0,
+          trigger = 1113993379,
+          stop = nil,
           when = nil,
           unless = nil,
         },
@@ -1496,6 +1524,16 @@ return {
           unless = nil,
         },
       },
+      effect_sounds = {
+        {
+          frame = 40.0,
+          to = 57.0,
+          trigger = 2236386747,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 3, 1, 0},
       blend_from = {
         [20] = {5, 10, 1, 0},
@@ -1606,6 +1644,32 @@ return {
           unless = nil,
         },
       },
+      effect_sounds = {
+        {
+          frame = 14.0,
+          to = 84.0,
+          trigger = 2236386747,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+        {
+          frame = 92.0,
+          to = 102.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = 19,
+          unless = nil,
+        },
+        {
+          frame = 80.0,
+          to = 174.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 2, 1, 0},
     },
     [25] = {
@@ -1675,6 +1739,16 @@ return {
           scale = 1.0,
           after_rotation = false,
           option = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
+      effect_sounds = {
+        {
+          frame = 46.0,
+          to = 125.0,
+          trigger = 3538153341,
+          stop = 887625713,
           when = nil,
           unless = nil,
         },
@@ -1787,6 +1861,16 @@ return {
       timer_rate = {
         {0.0, 230.0, 0.0},
       },
+      effect_sounds = {
+        {
+          frame = 0.0,
+          to = 30.0,
+          trigger = 3538153341,
+          stop = 887625713,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 10, 1, 0},
     },
     [27] = {
@@ -1834,6 +1918,16 @@ return {
       loops = false,
       timer_rate = {
         {0.0, 60.0, 0.0},
+      },
+      effect_sounds = {
+        {
+          frame = 0.0,
+          to = 30.0,
+          trigger = 3538153341,
+          stop = 887625713,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 10, 1, 0},
     },
@@ -1968,6 +2062,24 @@ return {
           scale = 1.0,
           after_rotation = false,
           option = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
+      effect_sounds = {
+        {
+          frame = 0.0,
+          to = 44.0,
+          trigger = 3538153341,
+          stop = 887625713,
+          when = nil,
+          unless = nil,
+        },
+        {
+          frame = 0.0,
+          to = 44.0,
+          trigger = 1205523298,
+          stop = nil,
           when = nil,
           unless = nil,
         },
@@ -2271,6 +2383,16 @@ return {
         {49.0, "PHASE_2"},
         {175.0, "PHASE_2"},
       },
+      effect_sounds = {
+        {
+          frame = 64.0,
+          to = 120.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 10, 1, 0},
     },
     [45] = {
@@ -2348,6 +2470,16 @@ return {
         {75.0, "PHASE_2"},
         {185.0, "PHASE_2"},
       },
+      effect_sounds = {
+        {
+          frame = 78.0,
+          to = 120.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 4, 1, 0},
     },
     [46] = {
@@ -2399,6 +2531,12 @@ return {
         WEAK_HIT_START = {
           {70.0, 176.0},
         },
+        Pre_BOOST_RENZOKU_SLASH = {
+          {11.0, 47.0},
+        },
+        BOOST_RENZOKU_SLASH = {
+          {31.0, 47.0},
+        },
         Pre_ATTACK_00_COMBO = {
           {50.0, 176.0},
         },
@@ -2413,7 +2551,7 @@ return {
         {
           from = 12.0,
           to = 37.0,
-          set = 29,
+          set = 960,
         },
       },
       phase = {
@@ -2433,6 +2571,16 @@ return {
       trigger = {
         ActionTrg1 = {0.0},
         ActionTrg2 = {10.0},
+      },
+      effect_sounds = {
+        {
+          frame = 48.0,
+          to = 58.0,
+          trigger = 703044808,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 10, 1, 0},
     },
@@ -2485,6 +2633,12 @@ return {
         WEAK_HIT_START = {
           {70.0, 176.0},
         },
+        Pre_BOOST_RENZOKU_SLASH = {
+          {11.0, 47.0},
+        },
+        BOOST_RENZOKU_SLASH = {
+          {31.0, 47.0},
+        },
         Pre_ATTACK_00_COMBO = {
           {50.0, 176.0},
         },
@@ -2499,7 +2653,7 @@ return {
         {
           from = 12.0,
           to = 37.0,
-          set = 29,
+          set = 961,
         },
       },
       phase = {
@@ -2519,6 +2673,16 @@ return {
       trigger = {
         ActionTrg1 = {0.0},
         ActionTrg2 = {10.0},
+      },
+      effect_sounds = {
+        {
+          frame = 48.0,
+          to = 58.0,
+          trigger = 703044808,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 10, 1, 0},
     },
@@ -2571,6 +2735,12 @@ return {
         WEAK_HIT_START = {
           {70.0, 176.0},
         },
+        Pre_BOOST_RENZOKU_SLASH = {
+          {11.0, 47.0},
+        },
+        BOOST_RENZOKU_SLASH = {
+          {31.0, 47.0},
+        },
         Pre_ATTACK_00_COMBO = {
           {50.0, 176.0},
         },
@@ -2585,7 +2755,7 @@ return {
         {
           from = 12.0,
           to = 37.0,
-          set = 29,
+          set = 962,
         },
       },
       phase = {
@@ -2605,6 +2775,16 @@ return {
       trigger = {
         ActionTrg1 = {0.0},
         ActionTrg2 = {10.0},
+      },
+      effect_sounds = {
+        {
+          frame = 48.0,
+          to = 58.0,
+          trigger = 703044808,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 10, 1, 0},
     },
@@ -2657,6 +2837,12 @@ return {
         WEAK_HIT_START = {
           {70.0, 176.0},
         },
+        Pre_BOOST_RENZOKU_SLASH = {
+          {11.0, 47.0},
+        },
+        BOOST_RENZOKU_SLASH = {
+          {31.0, 47.0},
+        },
         Pre_ATTACK_00_COMBO = {
           {50.0, 176.0},
         },
@@ -2671,7 +2857,7 @@ return {
         {
           from = 12.0,
           to = 37.0,
-          set = 29,
+          set = 963,
         },
       },
       phase = {
@@ -2691,6 +2877,16 @@ return {
       trigger = {
         ActionTrg1 = {0.0},
         ActionTrg2 = {10.0},
+      },
+      effect_sounds = {
+        {
+          frame = 48.0,
+          to = 58.0,
+          trigger = 703044808,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 10, 1, 0},
     },
@@ -2758,6 +2954,16 @@ return {
         {45.0, "PHASE_1"},
         {185.0, "PHASE_1"},
       },
+      effect_sounds = {
+        {
+          frame = 75.0,
+          to = 120.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 7, 1, 0},
     },
     [51] = {
@@ -2823,6 +3029,16 @@ return {
         {0.0, "PHASE_1"},
         {45.0, "PHASE_1"},
         {185.0, "PHASE_1"},
+      },
+      effect_sounds = {
+        {
+          frame = 75.0,
+          to = 120.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 7, 1, 0},
     },
@@ -2890,6 +3106,16 @@ return {
         {45.0, "PHASE_1"},
         {185.0, "PHASE_1"},
       },
+      effect_sounds = {
+        {
+          frame = 75.0,
+          to = 85.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
+      },
       blend = {0, 6, 1, 0},
     },
     [53] = {
@@ -2955,6 +3181,16 @@ return {
         {0.0, "PHASE_1"},
         {45.0, "PHASE_1"},
         {185.0, "PHASE_1"},
+      },
+      effect_sounds = {
+        {
+          frame = 75.0,
+          to = 85.0,
+          trigger = 1932264816,
+          stop = nil,
+          when = nil,
+          unless = nil,
+        },
       },
       blend = {0, 7, 1, 0},
     },
@@ -3720,59 +3956,59 @@ return {
         {42.0, 136.0},
       },
     },
+    [198] = {
+      Pre_BoostOn = {
+        {18.0, 130.0},
+      },
+      BoostOn = {
+        {38.0, 130.0},
+      },
+      Pre_BoostOff = {
+        {18.0, 130.0},
+      },
+      BoostOff = {
+        {38.0, 130.0},
+      },
+      Pre_BoostAction = {
+        {18.0, 130.0},
+      },
+      BoostAction = {
+        {38.0, 130.0},
+      },
+      Pre_BOOST_MIKIRI_START = {
+        {18.0, 130.0},
+      },
+      BOOST_MIKIRI_START = {
+        {38.0, 130.0},
+      },
+    },
+    [199] = {
+      Pre_BoostOn = {
+        {18.0, 130.0},
+      },
+      BoostOn = {
+        {38.0, 130.0},
+      },
+      Pre_BoostOff = {
+        {18.0, 130.0},
+      },
+      BoostOff = {
+        {38.0, 130.0},
+      },
+      Pre_BoostAction = {
+        {18.0, 130.0},
+      },
+      BoostAction = {
+        {38.0, 130.0},
+      },
+      Pre_BOOST_MIKIRI_START = {
+        {18.0, 130.0},
+      },
+      BOOST_MIKIRI_START = {
+        {38.0, 130.0},
+      },
+    },
     [200] = {
-      Pre_BoostOn = {
-        {50.0, 150.0},
-      },
-      BoostOn = {
-        {70.0, 150.0},
-      },
-      Pre_BoostOff = {
-        {50.0, 150.0},
-      },
-      BoostOff = {
-        {70.0, 150.0},
-      },
-      Pre_BoostAction = {
-        {50.0, 150.0},
-      },
-      BoostAction = {
-        {70.0, 150.0},
-      },
-      Pre_BOOST_MIKIRI_START = {
-        {50.0, 150.0},
-      },
-      BOOST_MIKIRI_START = {
-        {70.0, 150.0},
-      },
-    },
-    [350] = {
-      Pre_BoostOn = {
-        {50.0, 150.0},
-      },
-      BoostOn = {
-        {70.0, 150.0},
-      },
-      Pre_BoostOff = {
-        {50.0, 150.0},
-      },
-      BoostOff = {
-        {70.0, 150.0},
-      },
-      Pre_BoostAction = {
-        {50.0, 150.0},
-      },
-      BoostAction = {
-        {70.0, 150.0},
-      },
-      Pre_BOOST_MIKIRI_START = {
-        {50.0, 150.0},
-      },
-      BOOST_MIKIRI_START = {
-        {70.0, 150.0},
-      },
-    },
-    [351] = {
       Pre_BoostOn = {
         {50.0, 150.0},
       },
@@ -4383,6 +4619,16 @@ return {
         {0.0, 14.0},
       },
     },
+    [247] = {
+      Basic02_IcedWeaponWpOffCharge = {
+        {0.0, 360.0},
+      },
+    },
+    [248] = {
+      Basic02_IcedWeaponWpOffCharge = {
+        {0.0, 360.0},
+      },
+    },
     [249] = {
       Pre_IAI_MOVE_WP_OFF_SLASH = {
         {65.0, 129.0},
@@ -4484,6 +4730,12 @@ return {
       BoostAction = {
         {70.0, 176.0},
       },
+      Pre_BOOST_RENZOKU_SLASH = {
+        {11.0, 47.0},
+      },
+      BOOST_RENZOKU_SLASH = {
+        {31.0, 47.0},
+      },
     },
     [265] = {
       Pre_BoostOn = {
@@ -4504,6 +4756,15 @@ return {
       BoostAction = {
         {70.0, 176.0},
       },
+      Pre_BOOST_RENZOKU_SLASH = {
+        {11.0, 47.0},
+      },
+      BOOST_RENZOKU_SLASH = {
+        {31.0, 47.0},
+      },
+      Basic02_BoostTriggerTiming = {
+        {16.0, 88.0},
+      },
     },
     [273] = {
       BOOST_ACTION_FINISH = {
@@ -4522,6 +4783,51 @@ return {
       },
     },
     [275] = {
+      BOOST_ACTION_FINISH = {
+        {0.0, 106.0},
+        {0.0, 106.0},
+      },
+      BOOST_MIKIRI_START = {
+        {0.0, 106.0},
+      },
+      BOOST_MIKIRI_SLASH = {
+        {0.0, 106.0},
+      },
+      Basic02_BoostTriggerTiming = {
+        {0.0, 106.0},
+      },
+    },
+    [276] = {
+      BOOST_ACTION_FINISH = {
+        {0.0, 106.0},
+        {0.0, 106.0},
+      },
+      BOOST_MIKIRI_START = {
+        {0.0, 106.0},
+      },
+      BOOST_MIKIRI_SLASH = {
+        {0.0, 106.0},
+      },
+      Basic02_BoostTriggerTiming = {
+        {0.0, 106.0},
+      },
+    },
+    [277] = {
+      BOOST_ACTION_FINISH = {
+        {0.0, 106.0},
+        {0.0, 106.0},
+      },
+      BOOST_MIKIRI_START = {
+        {0.0, 106.0},
+      },
+      BOOST_MIKIRI_SLASH = {
+        {0.0, 106.0},
+      },
+      Basic02_BoostTriggerTiming = {
+        {0.0, 106.0},
+      },
+    },
+    [278] = {
       BOOST_ACTION_FINISH = {
         {0.0, 106.0},
         {0.0, 106.0},
@@ -4643,6 +4949,52 @@ return {
         {16.0, 139.0},
       },
       BOOST_MIKIRI_START = {
+        {38.0, 139.0},
+      },
+    },
+    [286] = {
+      Pre_BoostOn = {
+        {16.0, 137.0},
+      },
+      BoostOn = {
+        {38.0, 137.0},
+      },
+      Pre_BoostOff = {
+        {16.0, 137.0},
+      },
+      BoostOff = {
+        {38.0, 137.0},
+      },
+      Pre_BoostAction = {
+        {16.0, 137.0},
+      },
+      BoostAction = {
+        {38.0, 137.0},
+      },
+      Pre_BOOST_MIKIRI_START = {
+        {16.0, 137.0},
+      },
+      BOOST_MIKIRI_START = {
+        {38.0, 137.0},
+      },
+    },
+    [287] = {
+      Pre_BoostOn = {
+        {16.0, 139.0},
+      },
+      BoostOn = {
+        {38.0, 139.0},
+      },
+      Pre_BoostOff = {
+        {16.0, 139.0},
+      },
+      BoostOff = {
+        {38.0, 139.0},
+      },
+      Pre_BoostAction = {
+        {16.0, 139.0},
+      },
+      BoostAction = {
         {38.0, 139.0},
       },
     },
@@ -4882,32 +5234,6 @@ return {
         {10.0, 90.0},
       },
     },
-    [393] = {
-      Pre_BoostOn = {
-        {5.0, 90.0},
-      },
-      BoostOn = {
-        {10.0, 90.0},
-      },
-      Pre_BoostOff = {
-        {5.0, 90.0},
-      },
-      BoostOff = {
-        {10.0, 90.0},
-      },
-      Pre_BoostAction = {
-        {5.0, 90.0},
-      },
-      BoostAction = {
-        {10.0, 90.0},
-      },
-      Pre_BOOST_MIKIRI_START = {
-        {5.0, 90.0},
-      },
-      BOOST_MIKIRI_START = {
-        {10.0, 90.0},
-      },
-    },
     [347] = {
       Pre_BoostOn = {
         {5.0, 70.0},
@@ -4934,9 +5260,87 @@ return {
         {14.0, 70.0},
       },
     },
+    [350] = {
+      Pre_BoostOn = {
+        {60.0, 150.0},
+      },
+      BoostOn = {
+        {70.0, 150.0},
+      },
+      Pre_BoostOff = {
+        {60.0, 150.0},
+      },
+      BoostOff = {
+        {70.0, 150.0},
+      },
+      Pre_BoostAction = {
+        {60.0, 150.0},
+      },
+      BoostAction = {
+        {70.0, 150.0},
+      },
+      Pre_BOOST_MIKIRI_START = {
+        {60.0, 150.0},
+      },
+      BOOST_MIKIRI_START = {
+        {70.0, 150.0},
+      },
+    },
+    [351] = {
+      Pre_BoostOn = {
+        {60.0, 150.0},
+      },
+      BoostOn = {
+        {70.0, 150.0},
+      },
+      Pre_BoostOff = {
+        {60.0, 150.0},
+      },
+      BoostOff = {
+        {70.0, 150.0},
+      },
+      Pre_BoostAction = {
+        {60.0, 150.0},
+      },
+      BoostAction = {
+        {70.0, 150.0},
+      },
+      Pre_BOOST_MIKIRI_START = {
+        {60.0, 150.0},
+      },
+      BOOST_MIKIRI_START = {
+        {70.0, 150.0},
+      },
+    },
     [352] = {
       Basic02_WpOnBoostAction = {
         {0.0, 10.0},
+      },
+    },
+    [393] = {
+      Pre_BoostOn = {
+        {5.0, 90.0},
+      },
+      BoostOn = {
+        {10.0, 90.0},
+      },
+      Pre_BoostOff = {
+        {5.0, 90.0},
+      },
+      BoostOff = {
+        {10.0, 90.0},
+      },
+      Pre_BoostAction = {
+        {5.0, 90.0},
+      },
+      BoostAction = {
+        {10.0, 90.0},
+      },
+      Pre_BOOST_MIKIRI_START = {
+        {5.0, 90.0},
+      },
+      BOOST_MIKIRI_START = {
+        {10.0, 90.0},
       },
     },
     [466] = {

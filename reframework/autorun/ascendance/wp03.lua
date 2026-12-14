@@ -212,17 +212,10 @@ local GESTURE_SOUND = { boost_on = { 8, 2210627607 }, boost_failed = { 4, 102512
 local GESTURE_FADE = 80 -- a moving hunter drops the gesture from this frame (_OverwriteMovingBlendRate_3)
 local UPPER = { boost_on = 1, boost_off = 3, boost_failed = 5 } -- upper body versions of the gesture motions
 local WALK_CHARGE = { BOOST_ACTION_FINISH = { { 0, math.huge } }, Basic02_BoostTriggerTiming = { { 0, math.huge } } }
--- Sounds of the beta's weapon effects, per motion of bank 520: { frame, trigger }. An id is the hash of
--- "EFF_START_" + the effect entry's GUID. 11_it03_515, 11_it03_520 and 11_it03_532 are missing.
+-- Sounds of the two effects this script plays itself. The ones played by the motions are in
+-- data.motions[id].effect_sounds. An id is the hash of "EFF_START_" + the effect entry's GUID.
 local INSTANT_SOUND = 1170921247 -- 11_it03_531, the Instant's entry effect
 local BURST_SOUND = 2783873228   -- 11_it03_504, the multislash's delayed bursts
-
-local EFFECT_SOUNDS = {
-    [12] = { { 15, 1113993379 } }, [15] = { { 15, 1113993379 } },                                -- 50-0: boost_offset_slash
-    [44] = { { 64, 1932264816 } }, [45] = { { 78, 1932264816 } }, [22] = { { 80, 1932264816 } }, -- 50-8: iai_kijin_strong_ready
-    [26] = { { 0, 1205523298 } }, [28] = { { 0, 1205523298 } },                                  -- 50-6: beam_saber_attack
-    [20] = { { 42, 2236386747 }, { 121, 2236386747 }, { 228, 2236386747 }, { 305, 2236386747 } }, -- continuous_slash_speedup
-}
 
 -- Which weapon actions each move can go into, from the beta's command table. The carrier has its own follow-ups on
 -- the same buttons, so everything else is refused while the move plays.
@@ -2486,15 +2479,44 @@ function wp03.update(p, dt)
 
     bracer.tracks(p, (p.bank == data.bank and entry) or boosted or nil,
         wp03.host and wp03.host.charged and VIA_FILTERS or nil)
-    local sounds = p.bank == data.bank and EFFECT_SOUNDS[p.motion_id] or nil
+    -- Sounds of the weapon effects in the motion's tracks. Only the hunter's sound container has them, so they have
+    -- to be played from here.
+    local sounds = p.bank == data.bank and entry and entry.effect_sounds or nil
     local from = (sounds and sounds == wp03.heard and p.frame >= wp03.heard_at - 10) and wp03.heard_at or -1
 
+    -- motion sequence filters these effects depend on
+    local filters = {
+        [VIA_CHARGE] = wp03.host ~= nil and wp03.host.charged == true,
+        [BURST_FILTER[1]] = next(records) ~= nil,
+    }
+
+    local humming -- the looping effect on this frame
+
     for _, s in ipairs(sounds or {}) do
-        if s[1] > from and s[1] <= p.frame then
-            sound.trigger(p.hunter, s[2])
+        if (s.when == nil or filters[s.when]) and not (s.unless ~= nil and filters[s.unless]) then
+            if s.stop then
+                if p.frame >= s.frame and (s.to == nil or p.frame <= s.to) then
+                    humming = s
+                end
+            elseif s.frame > from and s.frame <= p.frame then
+                sound.trigger(p.hunter, s.trigger)
+            end
         end
     end
 
+    -- An effect with a stop sound loops. It keeps playing across motions while the effect is there, then gets its
+    -- stop.
+    local looping = wp03.looping
+    if looping and not (humming and humming.trigger == looping.trigger) then
+        sound.trigger(p.hunter, looping.stop)
+        looping = nil
+    end
+
+    if humming and not looping then
+        sound.trigger(p.hunter, humming.trigger)
+    end
+
+    wp03.looping = humming
     wp03.heard, wp03.heard_at = sounds, math.max(p.frame, from)
 
     for _, span in ipairs(entry and entry.timer_rate or {}) do
