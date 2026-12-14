@@ -7,7 +7,7 @@ Current status: the Boost system (gauge, Boost Bracer, HUD, sounds, effects) and
 ## Install
 
 1. Install [REFramework](https://github.com/praydog/REFramework/releases) (Select _MHWILDS.zip_) and make sure the Loose File Loader is enabled (press _Insert_ key to toggle REFramework menu inside the game).
-2. Download the latest release [here](https://github.com/LumineBot/Ascendance/releases/latest) (Select _Source code (zip)_).
+2. Download the latest release [here](https://github.com/LumineBot/Ascendance/releases/latest) (Select _Source code (zip)_) or download the dev release [here](https://github.com/LumineBot/Ascendance/archive/refs/heads/main.zip). Alternatively, clone the repository.
 3. Extract the content and copy the `natives` and `reframework` folders into the base game folder (`MonsterHunterWilds`), merge the folders if prompted.
 4. Settings are under *Script Generated UI → Ascendance* in the REFramework menu. Make sure it is enabled.
 
