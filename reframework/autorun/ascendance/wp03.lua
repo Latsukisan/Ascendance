@@ -42,6 +42,7 @@ local WP = core.api {
     valid = { "via.GameObject", "get_Valid()" },
     motion_speed = { "app.HunterCharacter", "set_ActionMotionSpeed(System.Single)" },
     input_dir = { "app.cHunterActionArg", "get_InputWorldDir()" },
+    look_dir = { "app.cHunterActionArg", "get_CameraLookAtDir()" },
     input_on = { "app.cHunterActionArg", "get_IsEnableInputWorldDir()" },
     stamina_use = { "app.cHunterStamina", "requestUseStaminaTrigger(System.Single)" },
     action_object = { "ace.cActionController", "get_CurrentAction()" },
@@ -65,6 +66,10 @@ local WP = core.api {
     sheathe_rate = { "app.cHunterSkill", "getSkillWpOffIaiMotionSpeedRate()" },
     is_aim = { "app.cHunterContext", "get_IsAim()" },
     aim_look = { "app.HunterCharacter", "rotateAimTurnLook(System.Single)" },
+    aim_type = { "app.cHunterContext", "get_AimType()" },
+    aim_dir = { "app.HunterCharacter", "getAimTurnWpOffsetDir(app.WeaponDef.TYPE)" },
+    y_rotator = { "app.HunterCharacter", "startAngleYRotator(System.Single, System.Single, "
+        .. "app.mcAngleYRotator.SET_TYPE, via.curve.EaseType, System.Boolean)" },
     blend_rate = { "via.motion.TreeLayer", "set_BlendRate(System.Single)" },
     set_frame = { "via.motion.TreeLayer", "set_Frame(System.Single)" },
     set_motion = { "ace.cCharacterMotionSupporter", "setMotion(System.UInt32, System.Int32)" },
@@ -141,7 +146,8 @@ local FRONT = core.enum("ace.AceUtil.DIR4_FBLR", "F")
 local RED_RECOVER = { 10, 5, 3, 0 }  -- Wp03ActionParam._RedSlashRoundAuraRecover1..3 and ..Min (spirit gauge seconds)
 local STANCE_STAMINA = 20            -- per second (TYPE_Fixed WP03_BOOST_ACTION)
 local ARMOR_RATE = 0.3               -- _HyperArmor_DamageRedureRate_Sp
-local HOMING_TURN, FAST_TURN = 90, 210 -- cParryCloseMove._HomingTurnSpeed, _FastTurnSpeed (degrees per second)
+-- cParryCloseMove._HomingTurnSpeed, _FastTurnSpeed, _InputTurnSpeed (degrees per second)
+local HOMING_TURN, FAST_TURN, INPUT_TURN = 90, 210, 30
 local DASH_SCALE_FROM = 42 -- motion 520/25 reads its dash target at this frame (MotTransScaleTargetDynamic)
 local MIKIRI_SPEED = 1.67            -- Wp03ActionParam02._MikiriSlashSuccessMotSpeed
 local ROUND = core.enum("app.Wp03Def.KIJIN_ACTION_TYPE", "KIJIN_SLASH_ROUND")
@@ -171,7 +177,13 @@ local CHORD_WAIT = 0.12    -- seconds to hold back the camera button's lock-on, 
 local INSTANT_SHELL = { [8] = 25, [9] = 26, [10] = 27 } -- delayed slash shell per spirit level
 local IAI_HELD = 3 -- not a real cIaiWpOff phase, so its update only runs the timer
 local IAI_LOOP = 1         -- cIaiWpOff.PHASE, stance loop
-local AIM_TURN_RATE = 1.0  -- _TurnRate of cIaiMoveWpOffSlash and cBoostRenzokuSlashFinish
+-- shared by Double Slash, the multislash finisher and the knockdown sheathe
+local AIM_TURN_RATE = 1.0                   -- _TurnRate
+local AIM_TURN_START, AIM_TURN_STOP = 20, 5 -- _TurnStartThresholdDeg, _TurnEndThresholdDeg
+local AIM_TURN_STEP = { L = 54, R = 55 }    -- stepping motions, on sub layer 4
+-- the Boosted Sheathe stance has its own: slow turns, and fast ones past 90 degrees
+local STANCE_STEP = { L = 16, R = 17, SUDDEN_L = 18, SUDDEN_R = 19 }
+local POINT_ATTACK = core.enum("app.HunterDef.AIM_TYPE", "POINT_ATTACK") -- aiming in Focus Mode
 -- The counter's success sound sets this parameter for 3 seconds. While it is 1, the Instant's sounds use their
 -- second variant.
 local MIKIRI = core.enum("app.EffectID_Common.ID", "PL_WP03_MIKIRI")
@@ -236,6 +248,9 @@ local FOLLOW = {
     iai = set("cWeakHitStart", "cKijinStub", "cSlash1", "cIaiWpOff", "cKijinCharge", "cKijinSlash3"),
 }
 
+-- stance motions where the hunter stands: start, loop, turns, and the stop after the dash
+local STANDING = set(13, 14, 16, 17, 18, 19, 40)
+
 -- Motion ids are the beta's, the carriers were picked for this mod. cRedKijinSlashFinal has the usual attack
 -- follow-ups, cBackSlash is a plain attack without code of its own.
 local MOVES = {
@@ -244,7 +259,7 @@ local MOVES = {
         first = function(p) return core.stick(p) and 10 or 13 end, loop = { [10] = 11, [13] = 14 } },
     -- Offset Slash: Flash (cBoostActionFinish). Has a second motion for the standing stance.
     finish = { carrier = "cRedKijinSlashFinal", keep = true, allow = FOLLOW.finish,
-        first = function(_, from) return (from == 13 or from == 14 or from == 40) and 15 or 12 end },
+        first = function(_, from) return STANDING[from] and 15 or 12 end },
     -- Peerless Multislash (cBoostRenzokuSlash)
     renzoku = { carrier = "cBackSlash", keep = true, allow = FOLLOW.none, first = function() return 20 end },
     -- Peerless Multislash Finish (cBoostRenzokuSlashFinish): 21, then 22, then the Special Sheathe loop
@@ -521,6 +536,21 @@ function wp03.steering(p)
     local context = WP.context and p.hunter:call(WP.context)
     local arg = context and WP.action_arg and context:call(WP.action_arg)
     return (arg ~= nil and WP.input_on ~= nil and arg:call(WP.input_on) == true) or core.stick(p)
+end
+
+-- Turns the hunter toward the stick by up to `degrees`. Returns false without stick input.
+local function steer(p, degrees)
+    if not (core.stick(p) and WP.turn and FRONT) then
+        return false
+    end
+
+    local way = wp03.input_dir(p)
+    if not way or way:length() <= 0.01 then
+        return false
+    end
+
+    p.hunter:call(WP.turn, way, degrees, FRONT)
+    return true
 end
 
 -- Hold time for a long press of ATTACK_SP (Wp03ActionParam._KijinChargePressTime).
@@ -957,7 +987,10 @@ local function drive(p, host, dt)
     end
 
     if finished(p) then
-        local after = (move.next and move.next[p.motion_id]) or (move.loop and move.loop[p.motion_id])
+        -- Only if the start motion is still the current one. The snapshot can show it for one more frame after the
+        -- stance changed to a turn or to standing.
+        local after = (move.next and move.next[p.motion_id])
+            or (move.loop and p.motion_id == host.motion and move.loop[p.motion_id])
         if after then
             if host.from and not host.rate then -- _TurnMoveRate.z = distance covered / _MotionMoveZ
                 local way = core.position(p.hunter) - host.from
@@ -1160,6 +1193,141 @@ local function knockdown(p)
     return true
 end
 
+-- Signed angle in degrees from the hunter's facing to `way`, on the ground plane. Positive is the beta's turn state
+-- L, negative is R.
+local function angle_to(p, way)
+    local forward = WP.object and p.hunter:call(WP.object):call(WP.transform):call(WP.forward)
+    if not way or not forward then
+        return nil
+    end
+
+    -- the beta does not normalize vectors shorter than this
+    local function flat(v)
+        local length = math.sqrt(v.x * v.x + v.z * v.z)
+        if length < 1.1920929e-07 then
+            return v.x, v.z
+        end
+
+        return v.x / length, v.z / length
+    end
+
+    local fx, fz = flat(forward)
+    local wx, wz = flat(way)
+    local angle = math.deg(math.acos(math.max(-1, math.min(1, fx * wx + fz * wz))))
+
+    if wx * fz - wz * fx < 0 then
+        angle = -angle
+    end
+
+    return angle
+end
+
+-- The stance's turn rate by how far off the aim is (_TurnCurve). All keys have flat tangents, so this is a
+-- smoothstep between them.
+local function stance_turn_rate(angle)
+    local keys = data.stance_aim.curve
+
+    for i = 1, #keys - 1 do
+        local from, to = keys[i], keys[i + 1]
+
+        if angle < to[1] then
+            local s = (angle - from[1]) / (to[1] - from[1])
+            return from[2] + (to[2] - from[2]) * (3 - 2 * s) * s * s
+        end
+    end
+
+    return keys[#keys][2]
+end
+
+-- host.aim_turn is the current turn. Returns a key of STANCE_STEP to start a turn, "KEEP", or nil to end.
+local function stance_turn_state(p, host)
+    local context = WP.context and p.hunter:call(WP.context)
+    if not (context and WP.aim_type and WP.aim_dir and context:call(WP.aim_type) == POINT_ATTACK) then
+        return nil
+    end
+
+    local angle = angle_to(p, p.hunter:call(WP.aim_dir, TACHI))
+    if not angle then
+        return nil
+    end
+
+    local aim, turning = data.stance_aim, host.aim_turn
+    host.aim_angle = angle
+
+    if angle > aim.sudden and turning ~= "SUDDEN_L" then
+        host.aim_extra = angle - aim.sudden
+        return "SUDDEN_L"
+    end
+
+    if angle < -aim.sudden and turning ~= "SUDDEN_R" then
+        host.aim_extra = angle + aim.sudden
+        return "SUDDEN_R"
+    end
+
+    if angle > aim.turn and turning ~= "L" and turning ~= "SUDDEN_L" then
+        return "L"
+    end
+
+    if angle < -aim.turn and turning ~= "R" and turning ~= "SUDDEN_R" then
+        return "R"
+    end
+
+    if turning == "SUDDEN_L" or turning == "SUDDEN_R" then
+        -- a fast turn ends with its motion
+        local m = p.bank == data.bank and p.motion_id == STANCE_STEP[turning] and data.motions[p.motion_id]
+        if m and p.frame >= m.frames - 3 then
+            return nil
+        end
+
+        return "KEEP"
+    end
+
+    -- a slow turn ends once the hunter has turned past the aim
+    if (turning == "L" and angle <= 0) or (turning == "R" and angle >= 0) then
+        return nil
+    end
+
+    return "KEEP"
+end
+
+-- Turns the standing stance toward the aim in Focus Mode: slowly from stance_aim.turn degrees off, fast from
+-- stance_aim.sudden.
+local function stance_turn(p, host, flags, frame)
+    local turning = host.aim_turn
+
+    -- only in the standing loop, late in the standing start, and while turning
+    if not turning and not (p.bank == data.bank
+        and (p.motion_id == 14 or (p.motion_id == 13 and in_window(flags, "ActionFlag3", frame)))) then
+        return
+    end
+
+    local state = stance_turn_state(p, host)
+    local motion = STANCE_STEP[state]
+
+    if motion then
+        host.aim_turn, host.aim_rotate = state, false
+        apply(p, host, data.bank, motion)
+
+        if (state == "SUDDEN_L" or state == "SUDDEN_R") and WP.y_rotator then
+            -- also rotate the body by the angle beyond stance_aim.sudden, over one second (SET_TYPE OVERWRITE,
+            -- EaseType InOutSine)
+            p.hunter:call(WP.y_rotator, host.aim_extra, 1.0, 0, 3, true)
+        end
+    elseif state == "KEEP" then
+        -- once the aim was more than stance_aim.rate degrees off, rotate the body too until the turn ends
+        if math.abs(host.aim_angle) > data.stance_aim.rate then
+            host.aim_rotate = true
+        end
+
+        if (turning == "L" or turning == "R") and host.aim_rotate and WP.aim_look then
+            p.hunter:call(WP.aim_look, stance_turn_rate(math.abs(host.aim_angle)))
+        end
+    elseif turning then
+        host.aim_turn = nil
+        apply(p, host, data.bank, 14)
+    end
+end
+
 -- The beta's command table and action class rules that the base game's actions do not have.
 local function rules(p, dt)
     local host = wp03.host
@@ -1215,19 +1383,14 @@ local function rules(p, dt)
         end
 
         -- the stick steers the dash and turns the standing hunter
-        if core.stick(p) and WP.turn and FRONT and WP.input_dir then
-            local context = WP.context and p.hunter:call(WP.context)
-            local arg = context and WP.action_arg and context:call(WP.action_arg)
-            local way = arg and arg:call(WP.input_dir)
-            if way and way:length() > 0.01 then
-                p.hunter:call(WP.turn, way, STANCE_TURN * dt, FRONT)
-            end
-        end
+        steer(p, STANCE_TURN * dt)
 
         -- releasing the stick stops the dash for good
         if (p.motion_id == 11 or (p.motion_id == 10 and in_window(flags, "ActionFlag1", frame))) and not core.stick(p) then
             apply(p, host, data.bank, 14)
         end
+
+        stance_turn(p, host, flags, frame)
 
         -- from PHASE_2: Offset Slash when ATTACK_SP_B is released, or on ATTACK_01 in the cancel window
         local open = in_window(cancel, "BOOST_ACTION_FINISH", frame) or in_window(cancel, "All", frame)
@@ -1325,15 +1488,23 @@ local function rules(p, dt)
             local way = at - core.position(p.hunter)
             way.y = 0
 
-            if not host.steered and WP.turn and FRONT and way:length() > 0.01 then
+            if WP.turn and FRONT and way:length() > 0.01 then
                 way = way:normalized()
-                local speed = in_window(flags, "ActionFlag2", frame) and FAST_TURN or HOMING_TURN
-                p.hunter:call(WP.turn, way, speed * dt, FRONT)
-                -- ponytail: in the beta the stick can steer once the hunter faces the target (30 deg/s). Here it only turns
-                -- the homing off.
                 local facing = WP.object and p.hunter:call(WP.object):call(WP.transform):call(WP.forward)
-                if facing and facing:dot(way) >= 0 and in_window(flags, "ActionFlag1", frame) and core.stick(p) then
+
+                -- Within 90 degrees of the target the stick can steer. Once it does, homing is off for the rest of
+                -- the dash.
+                if facing and facing:dot(way) >= 0 then
+                    host.facing_target = true
+                end
+
+                if host.facing_target and in_window(flags, "ActionFlag1", frame) and steer(p, INPUT_TURN * dt) then
                     host.steered = true
+                end
+
+                if not host.steered then
+                    local speed = in_window(flags, "ActionFlag2", frame) and FAST_TURN or HOMING_TURN
+                    p.hunter:call(WP.turn, way, speed * dt, FRONT)
                 end
             end
         end
@@ -1369,7 +1540,8 @@ local function rules(p, dt)
             p.hunter:call(WP.on_status, STAMINA_STOP) -- no stamina recovery during the slash
         end
 
-        if name == "down_sheathe" and WP.is_aim and WP.aim_look and WP.context and in_window(flags, "ActionFlag2", frame) then
+        -- the knockdown sheathe turns to the aim during its whole motion
+        if name == "down_sheathe" and WP.is_aim and WP.aim_look and WP.context then
             local context = p.hunter:call(WP.context)
             if context and context:call(WP.is_aim) == true then
                 p.hunter:call(WP.aim_look, AIM_TURN_RATE)
@@ -1457,11 +1629,6 @@ local function rules(p, dt)
                 end
             elseif in_window(flags, "AimTurn", frame) then
                 wp03.slide = host.way
-            end
-
-            -- ponytail: the beta also plays stepping motions on the sub layers after the slashes
-            if WP.aim_look and in_window(flags, "ActionFlag2", frame) then
-                p.hunter:call(WP.aim_look, AIM_TURN_RATE)
             end
         end
     end
@@ -1778,7 +1945,8 @@ local function motion_detail(c, start)
 end
 
 -- o: add (additive), moving (blend rate while moving), speed (how fast it gets there), forced (full blend from the
--- first frame), connect (connect data), start (start frame)
+-- first frame), connect (connect data), start (start frame), observe (the game ends it when the base action
+-- changes)
 local function sub_motion(p, sub, bank, motion, o)
     if not (API.layer and WP.blend_mode and WP.blend_rate and WP.set_motion and WP.watch_layers and WP.watch_begin
         and WP.watch_start and WP.custom_start and WP.activate and WP.rates_new and SUB_MOTION) then
@@ -1810,7 +1978,7 @@ local function sub_motion(p, sub, bank, motion, o)
         local custom = sdk.create_instance("app.cHunterSubMotionWatcherCustomizer.cRegisterInfo"):add_ref()
 
         for field, value in pairs({ BlendRate = 1.0, BlendRateMoveSpeed = o.speed, MovingBlendRate = rates,
-            NormalMotionGroupSetID = NO_GROUP, ObserveActionChange = false, BlendZeroStartWhenMotionEmpty = true,
+            NormalMotionGroupSetID = NO_GROUP, ObserveActionChange = o.observe == true, BlendZeroStartWhenMotionEmpty = true,
             UseForcedStartBlendRate = o.forced == true, OverwriteForcedStartBlendRate = 1.0, MotEndNotToEmpty = false,
             OverwriteDir = -1, BlendMode = mode }) do
             custom:set_field(field, value)
@@ -1872,6 +2040,98 @@ local function sub_rate(p, sub, rate)
     local _, _, customizer = sub_parts(p)
     if customizer and WP.custom_external then
         customizer:call(WP.custom_external, sub, rate)
+    end
+end
+
+-- Focus Mode in the sheathing moves: the hunter turns toward the aim from AIM_TURN_START degrees off until it is
+-- within AIM_TURN_STOP.
+-- `turning` is nil, "L", "R" or "STOP". Returns "L" or "R" to start a turn, "KEEP", "STOP" or nil.
+local function aim_turn_state(p, turning)
+    local context = WP.context and p.hunter:call(WP.context)
+    local arg = context and WP.action_arg and context:call(WP.action_arg)
+    local angle = angle_to(p, arg and WP.look_dir and arg:call(WP.look_dir))
+    if not angle then
+        return nil
+    end
+
+    if angle > AIM_TURN_START and turning ~= "L" then
+        return "L"
+    end
+
+    if angle < -AIM_TURN_START and turning ~= "R" then
+        return "R"
+    end
+
+    if turning == "L" then
+        return angle <= AIM_TURN_STOP and "STOP" or "KEEP"
+    end
+
+    if turning == "R" then
+        return angle >= -AIM_TURN_STOP and "STOP" or "KEEP"
+    end
+
+    return turning and "KEEP" or nil
+end
+
+-- Turn window: _ActionFlag2 for Double Slash and the knockdown sheathe, PHASE_3 of motion 22 for the finisher.
+local function aim_turn_window(p)
+    local host = wp03.host
+    if not (host and host.applied and not host.stale and host.bank == data.bank and p.bank == data.bank) then
+        return false
+    end
+
+    local context = WP.is_aim and WP.context and p.hunter:call(WP.context)
+    if not (context and context:call(WP.is_aim) == true) then
+        return false
+    end
+
+    local m, _, flags = tracks(p)
+
+    if host.name == "double_slash" or host.name == "down_sheathe" then
+        return in_window(flags, "ActionFlag2", p.frame)
+    end
+
+    return host.name == "renzoku_finish" and p.motion_id == 22 and m ~= nil
+        and key_at(m.motion_phase, p.frame) == "PHASE_3"
+end
+
+local function aim_turn(p)
+    local turning = wp03.turning
+    local stepping = turning == "L" or turning == "R"
+
+    if not aim_turn_window(p) then
+        if stepping then
+            sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
+        end
+
+        wp03.turning = nil
+        return
+    end
+
+    local state = aim_turn_state(p, turning)
+    if state == "L" or state == "R" then
+        local motion = AIM_TURN_STEP[state]
+
+        sub_motion(p, 4, data.bank, motion, {
+            moving = 1.0,
+            speed = 1.0,
+            observe = true,
+            connect = data.sub_connect and data.sub_connect[motion],
+        })
+
+        wp03.turning = state
+        stepping = true
+    elseif state ~= "KEEP" then
+        if stepping then
+            sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
+        end
+
+        wp03.turning = state
+        return
+    end
+
+    if stepping and WP.aim_look then
+        p.hunter:call(WP.aim_look, AIM_TURN_RATE)
     end
 end
 
@@ -1968,7 +2228,7 @@ local function gesture(p, name, from, requested)
         end
     end
 
-    local connect = data.gesture_connect or {}
+    local connect = data.sub_connect or {}
 
     if not sub_motion(p, 0, data.bank, upper,
         { moving = 1.0, speed = 1.0, forced = true, connect = connect[upper], start = from }) then
@@ -2282,6 +2542,7 @@ function wp03.update(p, dt)
 
     wp03.asked = asked
     rules(p, dt)
+    aim_turn(p)
 
     if WP.motion_speed and (wp03.speed_now or wp03.sped) then -- the beta sets the motion speed every frame
         p.hunter:call(WP.motion_speed, wp03.speed_now or 1.0)

@@ -1085,12 +1085,42 @@ return {
       name = "wpEX03_00_017_Loop",
       frames = 360.0,
       cancel = {
+        All = {
+          {0.0, 360.0},
+        },
+        Dodge = {
+          {0.0, 360.0},
+        },
       },
       hits = {},
-      phase = {},
+      phase = {
+        {0.0, "PHASE_2"},
+        {495.0, "PHASE_2"},
+      },
       flags = {
+        SuperArmor = {
+          {0.0, 495.0},
+        },
+        Basic02_BoostOnDisableInAction = {
+          {0.0, 360.0},
+        },
+        Basic02_IcedWeaponWpOffCharge = {
+          {0.0, 360.0},
+        },
       },
       loops = true,
+      bracer_fx_range = {
+        {
+          from = 0.0,
+          to = 495.0,
+          id = "PL_GAUNTLET_BOOST_REINFORCE",
+          keep = true,
+          option = nil,
+        },
+      },
+      timer_rate = {
+        {0.0, 495.0, 0.0},
+      },
       blend = {0, 10, 1, 0},
     },
     [18] = {
@@ -1139,12 +1169,42 @@ return {
       name = "wpEX03_00_019_Loop",
       frames = 55.0,
       cancel = {
+        All = {
+          {0.0, 55.0},
+        },
+        Dodge = {
+          {0.0, 55.0},
+        },
       },
       hits = {},
-      phase = {},
+      phase = {
+        {0.0, "PHASE_2"},
+        {495.0, "PHASE_2"},
+      },
       flags = {
+        SuperArmor = {
+          {0.0, 495.0},
+        },
+        Basic02_BoostOnDisableInAction = {
+          {0.0, 55.0},
+        },
+        Basic02_IcedWeaponWpOffCharge = {
+          {0.0, 55.0},
+        },
       },
       loops = true,
+      bracer_fx_range = {
+        {
+          from = 0.0,
+          to = 495.0,
+          id = "PL_GAUNTLET_BOOST_REINFORCE",
+          keep = true,
+          option = nil,
+        },
+      },
+      timer_rate = {
+        {0.0, 495.0, 0.0},
+      },
       blend = {0, 10, 1, 0},
     },
     [20] = {
@@ -5146,6 +5206,17 @@ return {
       scale = 1.0,
     },
   },
+  stance_aim = {
+    turn = 15.0,
+    rate = 45.0,
+    sudden = 90.0,
+    curve = {
+      {0.0, 0.509514},
+      {80.0, 0.3},
+      {90.0, 1.0},
+      {180.0, 1.0},
+    },
+  },
   boosted = {
     [226] = {
       when = "foresight",
@@ -5909,7 +5980,7 @@ return {
     },
     bank = 506,
   },
-  gesture_connect = {
+  sub_connect = {
     [0] = {
       start = 0,
       frames = 10,
@@ -5961,6 +6032,24 @@ return {
       mode = 1,
       curve = 0,
       to_empty = 10,
+      fade_in = 0,
+      fade_out = 20,
+    },
+    [54] = {
+      start = 0,
+      frames = 10,
+      mode = 2,
+      curve = 1,
+      to_empty = 20,
+      fade_in = 0,
+      fade_out = 20,
+    },
+    [55] = {
+      start = 0,
+      frames = 10,
+      mode = 2,
+      curve = 1,
+      to_empty = 20,
       fade_in = 0,
       fade_out = 20,
     },
