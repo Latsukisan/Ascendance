@@ -66,6 +66,7 @@ local WP = core.api {
     sheathe_rate = { "app.cHunterSkill", "getSkillWpOffIaiMotionSpeedRate()" },
     is_aim = { "app.cHunterContext", "get_IsAim()" },
     aim_look = { "app.HunterCharacter", "rotateAimTurnLook(System.Single)" },
+    own_guide = { "app.cHunterBaseActionBase", "get_ActionGuideID()" },
     aim_type = { "app.cHunterContext", "get_AimType()" },
     aim_dir = { "app.HunterCharacter", "getAimTurnWpOffsetDir(app.WeaponDef.TYPE)" },
     y_rotator = { "app.HunterCharacter", "startAngleYRotator(System.Single, System.Single, "
@@ -2739,22 +2740,29 @@ local function guide_now(p, category, index)
         -- snapshot still has the previous motion, so check that it is this move's.
         local phase = not host.stale and host.bank == data.bank and p.bank == data.bank and p.motion_id == host.motion
             and phase_now(data.motions[p.motion_id], p.frame)
+        local state
+
         if host.applied and (host.bank ~= data.bank or phase == "PHASE_3") then
-            return ids.WP03_IAI_WP_OFF_MISS
+            state = ids.WP03_IAI_WP_OFF_MISS
+        elseif phase == "PHASE_2" then
+            state = ids.WP03_IAI_WP_OFF_TRUE
         end
 
-        if phase == "PHASE_2" or name == "down_sheathe" then
-            return ids.WP03_IAI_WP_OFF_TRUE
+        -- the knockdown sheathe has no name, it uses the sheathe's id
+        if name == "down_sheathe" then
+            return ids.WP03_IAI_WP_OFF_TRUE, state ~= ids.WP03_IAI_WP_OFF_TRUE and state or nil
         end
 
-        return name == "double_slash" and ids.WP03_EXP_IAI_MOVE_WP_OFF_SLASH or ids.WP03_EXP_BOOST_RENZOKU_SLASH_FINISH
+        return name == "double_slash" and ids.WP03_EXP_IAI_MOVE_WP_OFF_SLASH or ids.WP03_EXP_BOOST_RENZOKU_SLASH_FINISH,
+            state
     elseif name == "finish" then
         if not host.charged then
             return ids.WP03_EXP_BOOST_ACTION_FINISH
         end
 
         local met = host.parried == PARRY_HIT or host.parried == PARRY_RECOIL
-        return met and ids.WP03_EXP_BOOST_ACTION_FINISH_MIDDLE_SUCCESS or ids.WP03_EXP_BOOST_ACTION_FINISH_VIA_KIJIN_CHARGE
+        return ids.WP03_EXP_BOOST_ACTION_FINISH_VIA_KIJIN_CHARGE,
+            met and ids.WP03_EXP_BOOST_ACTION_FINISH_MIDDLE_SUCCESS or nil
     elseif name == "iai_instant" then
         local countered = wp:get_field("IsIaiKijinMikiriSuccessed") == true
         return ids.WP03_EXP_IAI_KIJIN_SLASH2, countered and ids.WP03_EXP_IAI_KIJIN_SLASH2_HIT or nil
@@ -2775,21 +2783,31 @@ local function guide_now(p, category, index)
 
     local red = WP.aura and wp:call(WP.aura) == RED
 
-    -- with Boost on, the second and third slash have Boost versions
+    -- with Boost on, the second and third slash have Boost versions, and red is a state of those
     if on("cSlash2") then
-        return red and ids.WP03_EXP_BOOST_SLASH_TWO_REDMODE or ids.WP03_EXP_BOOST_SLASH_TWO
+        return ids.WP03_EXP_BOOST_SLASH_TWO, red and ids.WP03_EXP_BOOST_SLASH_TWO_REDMODE or nil
     end
 
     if on("cSlash3") then
-        return red and ids.WP03_EXP_BOOST_BESIDE_REDMODE or ids.WP03_EXP_BOOST_BESIDE
+        return ids.WP03_EXP_BOOST_BESIDE, red and ids.WP03_EXP_BOOST_BESIDE_REDMODE or nil
     end
 
-    if on("cMikiriSlash") then -- boosted Foresight
+    if on("cMikiriSlash") then -- boosted Foresight: the results are states of the action's own id
+        local state
+
         if wp:get_field("IsMikiriHitSuccessed") == true then
-            return red and ids.WP03_EXP_BOOST_MIKIRI_SLASH or ids.WP03_EXP_BOOST_MIKIRI_SLASH_HIT
+            state = red and ids.WP03_EXP_BOOST_MIKIRI_SLASH or ids.WP03_EXP_BOOST_MIKIRI_SLASH_HIT
         elseif not red and wp:get_field("IsMikiriSuccessed") == true then
-            return ids.WP03_EXP_BOOST_MIKIRI_SLASH_SUCCESS
+            state = ids.WP03_EXP_BOOST_MIKIRI_SLASH_SUCCESS
         end
+
+        local action = state and WP.action_object and WP.own_guide
+            and p.hunter:call(API.base_controller):call(WP.action_object)
+        if action and action:get_type_definition():is_a("app.cHunterBaseActionBase") then
+            return action:call(WP.own_guide), state
+        end
+
+        return state
     end
 end
 
@@ -2808,9 +2826,11 @@ function wp03.guide_id(p, category, index)
     local host = wp03.host
 
     if id then
-        shown = { id = id, category = category, index = index }
+        shown = { id = id, call = call, category = category, index = index }
     elseif host and not host.applied and shown and shown.category == category and shown.index == index then
-        return shown.id -- the move's carrier has not started yet, so keep the last id
+        -- The next move's carrier has not started yet, so keep the same ids. Without the state, the old move's
+        -- plain name shows for a frame and the training log records that as the next move.
+        return shown.id, shown.call
     elseif not host then
         shown = nil
     end
