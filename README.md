@@ -1,0 +1,36 @@
+# Ascendance backport
+
+Backports content from the *Monster Hunter Wilds: Ascendance* beta client to the base game as a
+REFramework mod.  
+Current status: the Boost system (gauge, Boost Bracer, HUD, sounds, effects) and the Long Sword (Wp03) moves.
+
+## Install
+
+1. Install [REFramework](https://github.com/praydog/REFramework/releases) (Select _MHWILDS.zip_) and make sure the Loose File Loader is enabled (press _Insert_ key to toggle REFramework menu inside the game).
+2. Download the latest release [here](https://github.com/LumineBot/Ascendance/releases/latest) (Select _Source code (zip)_).
+3. Extract the content and copy the `natives` and `reframework` folders into the base game folder (`MonsterHunterWilds`), merge the folders if prompted.
+4. Settings are under *Script Generated UI → Ascendance* in the REFramework menu. Make sure it is enabled.
+
+Alternatively, use [Fluffy Mod Manager](https://www.fluffyquack.com/) to install/uninstall the mod if you prefer it.  
+Tested with Ver. 1.043.00.00. The mod may or may not break with other version.
+
+## Uninstall
+
+Delete the files listed in `ascendance_files.txt` from the game folder, along with
+`reframework/data/ascendance.json`.
+
+Alternatively, Disable the mod from *Script Generated UI → Ascendance* in the REFramework menu, or turn off the REFramework completely to disable all mods.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Boost on | L3 + R3 together (keyboard: `G`) |
+| Boost Action | hold R1, press Triangle + Circle (keyboard: `Z`) |
+| Boost Trigger | R1 while the boost bracer sparkles and Boost is off |
+
+Boost has no manual off in the beta: it ends when its timer runs out.
+
+## License
+
+Public domain.

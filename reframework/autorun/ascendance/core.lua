@@ -1,0 +1,436 @@
+-- Shared helpers: game bindings, the local hunter's state for the frame, input and resources.
+local core = { cfg = nil, player = nil }
+
+local CONFIG = "ascendance.json"
+
+local DEFAULTS = {
+    enabled = true,
+    hud = true,
+    bracer_level = 1, -- the beta reads this from the equipped bracer
+    bracer_style = 0,                   -- GauntletDef parts type: 0 mini model, 1 old model, 2 empty
+    pad_boost_toggle = 4096 + 8192, -- L3 + R3, as in the beta
+    key_boost_toggle = 0x47, -- G, as in the beta
+    key_boost_action = 0x5A, -- Z, as in the beta
+}
+
+function core.load_config()
+    local cfg = json.load_file(CONFIG) or {}
+
+    for k, v in pairs(DEFAULTS) do
+        if cfg[k] == nil then
+            cfg[k] = v
+        end
+    end
+
+    core.cfg = cfg
+end
+
+function core.save_config()
+    json.dump_file(CONFIG, core.cfg)
+end
+
+-- Logs each distinct error once.
+local reported = {}
+
+function core.fail(where, err)
+    local text = where .. ": " .. tostring(err)
+    if reported[text] then
+        return
+    end
+
+    reported[text] = true
+    log.error("[Ascendance] " .. text)
+end
+
+-- Runs fn and logs its error, so a broken feature cannot take down the game loop.
+function core.guard(where, fn, ...)
+    local ok, result = pcall(fn, ...)
+    if not ok then
+        core.fail(where, result)
+    end
+
+    return ok and result or nil
+end
+
+-- Resolves { type, method signature } pairs. A pair the running game lacks is left out, so check for nil.
+function core.api(decl)
+    local out = {}
+
+    for key, pair in pairs(decl) do
+        local td = sdk.find_type_definition(pair[1])
+        if td and td:get_method(pair[2]) then
+            out[key] = pair[2]
+        end
+    end
+
+    return out
+end
+
+function core.enum(type_name, literal)
+    local td = sdk.find_type_definition(type_name)
+    local field = td and td:get_field(literal)
+    return field and field:get_data(nil)
+end
+
+local API = core.api {
+    master = { "app.PlayerManager", "getMasterPlayer()" },
+    info_character = { "app.cPlayerManageInfo", "get_Character()" },
+    info_object = { "app.cPlayerManageInfo", "get_Object()" },
+    info_controller = { "app.cPlayerManageInfo", "get_Controller()" },
+    entity_holder = { "app.HunterController", "get_ControllerEntityHolder()" },
+    holder_master = { "app.cPlayerControllerEntityHolders", "get_Master()" },
+    check_normal = { "app.cPlayerCommandController", "checkNormalCommand(System.Int32)" },
+    check_keep = { "app.cPlayerCommandController", "checkKeepCommand(System.Int32)" },
+    merged_input = { "app.cPlayerCommandController", "get_MergedVirtualInput()" },
+    stick_magnitude = { "app.cPlayerGameInputBase", "get_CameraLStickMagnitude()" },
+    hunter_context = { "app.HunterCharacter", "get_HunterContext()" },
+    action_arg = { "app.cHunterContext", "get_ActionArg()" },
+    input_on = { "app.cHunterActionArg", "get_IsEnableInputWorldDir()" },
+    is_master = { "app.HunterCharacter", "get_IsMaster()" },
+    is_user = { "app.HunterCharacter", "get_IsUserControl()" },
+    weapon_type = { "app.HunterCharacter", "get_WeaponType()" },
+    handling = { "app.HunterCharacter", "get_WeaponHandling()" },
+    weapon_on = { "app.HunterCharacter", "get_IsWeaponOn()" },
+    combat = { "app.HunterCharacter", "get_IsCombat()" },
+    combat_angry = { "app.HunterCharacter", "get_IsCombatAngryBoss()" },
+    request = { "app.HunterCharacter", "changeActionRequest(app.AppActionDef.LAYER, ace.ACTION_ID, System.Boolean)" },
+    base_controller = { "app.CharacterBase", "get_BaseActionController()" },
+    motion_component = { "app.CharacterBase", "get_MotionComponent()" },
+    current_action = { "ace.cActionController", "get_CurrentActionID()" },
+    layer = { "via.motion.Motion", "getLayer(System.UInt32)" },
+    bank_count = { "via.motion.Motion", "getDynamicMotionBankCount()" },
+    set_bank_count = { "via.motion.Motion", "setDynamicMotionBankCount(System.Int32)" },
+    get_bank = { "via.motion.Motion", "getDynamicMotionBank(System.Int32)" },
+    set_bank = { "via.motion.Motion", "setDynamicMotionBank(System.Int32, via.motion.DynamicMotionBank)" },
+    setup_banks = { "via.motion.Motion", "setupMotionBank()" },
+    find_bank = { "via.motion.Motion", "findMotionBank(System.UInt32)" },
+    bank_resource = { "via.motion.DynamicMotionBank", "get_MotionBank()" },
+    set_bank_resource = { "via.motion.DynamicMotionBank", "set_MotionBank(via.motion.MotionBankResourceHolder)" },
+    layer_bank = { "via.motion.TreeLayer", "get_MotionBankID()" },
+    layer_motion = { "via.motion.TreeLayer", "get_MotionID()" },
+    layer_frame = { "via.motion.TreeLayer", "get_Frame()" },
+    layer_end = { "via.motion.TreeLayer", "get_EndFrame()" },
+    change_motion = { "via.motion.TreeLayer", "changeMotion(System.UInt32, System.UInt32, System.Single)" },
+    change_motion_blend = { "via.motion.TreeLayer",
+        "changeMotion(System.UInt32, System.UInt32, System.Single, System.Single, via.motion.InterpolationMode, via.motion.InterpolationCurve)" },
+    combat_boss = { "app.HunterCharacter", "get_IsCombatBoss()" },
+    life_area = { "app.HunterCharacter", "get_IsInLifeArea()" },
+    in_tent = { "app.HunterCharacter", "get_IsInTent()" },
+    continue_flag = { "app.HunterCharacter", "checkHunterContinueFlag(app.HunterDef.CONTINUE_FLAG)" },
+    pad_buttons = { "via.hid.GamePadDevice", "get_Button()" },
+    pad_merged = { "via.hid.GamePad", "get_MergedDevice()" },
+    action_object = { "ace.cActionController", "get_CurrentAction()" },
+    is_attr = { "app.cHunterActionBase", "isAttr(app.HunterDef.ACTION_ATTR)" },
+    table_flag = { "app.HunterCharacter", "checkHunterBTableCommandFlag(app.HunterDef.BTABLE_COMMAND_FLAG)" },
+    in_cutscene = { "app.CharacterBase", "get_IsBindingCutscene()" },
+    health = { "app.HunterCharacter", "get_HunterHealth()" },
+    health_manager = { "app.cHunterHealth", "get_HealthMgr()" },
+    health_value = { "app.cHealthManager", "get_Health()" },
+    event_playing = { "app.AppEventManager", "isEventPlaying(System.Boolean)" },
+    character_object = { "app.CharacterBase", "get_GameObject()" },
+    object_transform = { "via.GameObject", "get_Transform()" },
+    transform_position = { "via.Transform", "get_Position()" },
+}
+
+core.API = API
+
+local LAYER_BASE = core.enum("app.AppActionDef.LAYER", "BASE")
+local LAYER_SUB = core.enum("app.AppActionDef.LAYER", "SUB")
+local FLAG = {}
+
+for _, name in ipairs({ "BONFIRE", "IN_TENT", "IN_TEMP_TENT", "FAST_TRAVELING", "UNDER_WATER", "OPEN_ITEM_SLIDER",
+    "EGG_CARRYING", "HALF_COMBAT", "EX_FIELD" }) do
+    FLAG[name] = core.enum("app.HunterDef.CONTINUE_FLAG", name)
+end
+
+local ATTR_MOUNTED = core.enum("app.HunterDef.ACTION_ATTR", "BATTLE_RIDING")
+local ATTR_DIE = core.enum("app.HunterDef.ACTION_ATTR", "DIE")
+local ATTR_RESPAWN = core.enum("app.HunterDef.ACTION_ATTR", "RESPAWN")
+local STORY_HALT = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "STORY_HALT_FORCE_ACTION_END")
+
+local COMMAND = {} -- app.PlayerCommand.TYPE values, which follow the player's bindings
+
+for _, name in ipairs({ "DODGE", "ATTACK_00", "ATTACK_01", "ATTACK_00_01", "ATTACK_SP", "ATTACK_SP_B",
+    "ATTACK_SP_00", "ATTACK_SP_01", "ATTACK_SP_02", "KEEP_ATTACK_00", "KEEP_ATTACK_01", "KEEP_ATTACK_SP",
+    "KEEP_ATTACK_SP_B", "KEEP_ATTACK_SP_SP_B" }) do
+    COMMAND[name] = core.enum("app.PlayerCommand.TYPE", name)
+end
+
+local ACTION_ID = sdk.find_type_definition("ace.ACTION_ID")
+local GAMEPAD = sdk.find_type_definition("via.hid.GamePad")
+local ids = {}
+
+local function same(a, b)
+    return a ~= nil and b ~= nil and a:get_address() == b:get_address()
+end
+
+core.same = same
+
+local last_clock
+
+function core.delta_time()
+    local now = os.clock()
+    local dt = last_clock and now - last_clock or 0
+    last_clock = now
+    return math.min(dt, 0.1) -- so a stall does not burn through the Boost timer
+end
+
+-- The local hunter's state for this frame, or nil if there is no controllable hunter.
+function core.snapshot()
+    local pm = sdk.get_managed_singleton("app.PlayerManager")
+    local info = pm and pm:call(API.master)
+    local hunter = info and info:call(API.info_character)
+    if not hunter or not hunter:call(API.is_master) or not hunter:call(API.is_user) then
+        core.player = nil
+        return nil
+    end
+
+    local motion = hunter:call(API.motion_component)
+    local layer = motion and motion:call(API.layer, 0)
+    local controller = hunter:call(API.base_controller)
+    local id = controller and controller:call(API.current_action)
+    if not layer or not id then
+        core.player = nil
+        return nil
+    end
+
+    local function flag(name)
+        return FLAG[name] ~= nil and hunter:call(API.continue_flag, FLAG[name]) == true
+    end
+
+    -- The last two steps read fields on purpose. For a few seconds after a save loads, the entity's _Operation is
+    -- still empty and its getter faults instead of returning nil.
+    local commands
+    local controller = API.info_controller and info:call(API.info_controller)
+    local holder = controller and API.entity_holder and controller:call(API.entity_holder)
+    if holder and API.holder_master and holder:get_type_definition():is_a("app.cPlayerControllerEntityHolders") then
+        local entity = holder:call(API.holder_master)
+        local operation = entity and entity:get_type_definition():is_a("app.cPlayerInputControllerEntity")
+            and entity:get_field("_Operation")
+        if operation and operation:get_type_definition():is_a("app.cHunterOperation") then
+            commands = operation:get_field("_CommandController")
+        end
+    end
+
+    local action = API.action_object and hunter:call(API.base_controller):call(API.action_object)
+    local hunter_action = action and action:get_type_definition():is_a("app.cHunterActionBase")
+
+    local function attr(value)
+        return hunter_action and API.is_attr ~= nil and value ~= nil and action:call(API.is_attr, value) == true
+    end
+
+    local health = API.health and hunter:call(API.health)
+    local health_manager = health and API.health_manager and health:call(API.health_manager)
+    local health_left = health_manager and API.health_value and health_manager:call(API.health_value)
+    local fainted = attr(ATTR_DIE) or attr(ATTR_RESPAWN) or (type(health_left) == "number" and health_left <= 0)
+
+    local events = sdk.get_managed_singleton("app.AppEventManager")
+    local event = events and API.event_playing and events:call(API.event_playing, true) == true
+    local story_halt = API.table_flag and STORY_HALT and hunter:call(API.table_flag, STORY_HALT) == true
+
+    -- the cooking scene of the Portable BBQ Grill ("bonfire" in the game's code)
+    local cooking = action and API.in_cutscene and hunter:call(API.in_cutscene) == true and not flag("BONFIRE")
+        and action:get_type_definition():is_a("app.PlayerCommonAction.cBonfireCooking")
+
+    local camp = hunter:call(API.life_area) == true
+    local travel = flag("FAST_TRAVELING")
+    local tent = flag("IN_TENT") or flag("IN_TEMP_TENT") or hunter:call(API.in_tent) == true
+
+    local p = {
+        hunter = hunter,
+        commands = commands,
+        camp = camp,
+        slider = flag("OPEN_ITEM_SLIDER") or flag("EGG_CARRYING"), -- what GaugeOpenManager._IsOpenGauge checks
+        -- the gauge and the timer are paused here
+        rest = fainted or camp or travel or tent or flag("BONFIRE") or attr(ATTR_MOUNTED) or story_halt or event,
+        -- Boost ends here
+        halt = fainted or camp or travel or tent or flag("UNDER_WATER") or flag("EX_FIELD") or cooking,
+        motion = motion,
+        layer = layer,
+        weapon = hunter:call(API.weapon_type),
+        handling = hunter:call(API.handling),
+        drawn = hunter:call(API.weapon_on),
+        combat = hunter:call(API.combat),
+        half_combat = flag("HALF_COMBAT"),
+        angry = hunter:call(API.combat_angry),
+        boss = hunter:call(API.combat_boss),
+        category = sdk.get_native_field(id, ACTION_ID, "_Category"),
+        index = sdk.get_native_field(id, ACTION_ID, "_Index"),
+        bank = layer:call(API.layer_bank),
+        motion_id = layer:call(API.layer_motion),
+        frame = layer:call(API.layer_frame),
+        paused = pm:get_field("_IsCurrentFramePause") == true,
+    }
+
+    core.player = p
+    return p
+end
+
+function core.position(target)
+    local object = target:get_type_definition():is_a("via.GameObject") and target or target:call(API.character_object)
+    return object:call(API.object_transform):call(API.transform_position)
+end
+
+-- core.command is true on the frame one of the game's input commands fires, core.keep while it is held.
+function core.command(p, name)
+    return p.commands ~= nil and COMMAND[name] ~= nil and p.commands:call(API.check_normal, COMMAND[name]) == true
+end
+
+function core.keep(p, name)
+    return p.commands ~= nil and COMMAND[name] ~= nil and p.commands:call(API.check_keep, COMMAND[name]) == true
+end
+
+-- True while there is movement input. The stick's strength alone misses the keyboard, so this also reads
+-- cHunterActionArg.IsEnableInputWorldDir, which the game's own actions go by.
+function core.stick(p)
+    local context = API.hunter_context and p.hunter:call(API.hunter_context)
+    local arg = context and API.action_arg and context:call(API.action_arg)
+    if arg and API.input_on and arg:call(API.input_on) == true then
+        return true
+    end
+
+    if not p.commands or not API.merged_input or not API.stick_magnitude then
+        return false
+    end
+
+    local input = p.commands:call(API.merged_input)
+    return input ~= nil and input:call(API.stick_magnitude) > 0.3
+end
+
+-- Returns category, index of the hunter's current base action. The per-frame snapshot is taken before the
+-- game's update, so code that runs later in the frame can already be one action ahead of it.
+function core.live_action(hunter)
+    local controller = hunter:call(API.base_controller)
+    local id = controller and controller:call(API.current_action)
+    if not id then
+        return nil
+    end
+
+    return sdk.get_native_field(id, ACTION_ID, "_Category"), sdk.get_native_field(id, ACTION_ID, "_Index")
+end
+
+function core.request_action(hunter, category, index)
+    local key = category * 100000 + index
+    local id = ids[key]
+    if not id then
+        id = ValueType.new(ACTION_ID)
+        id:set_field("_Category", category)
+        id:set_field("_Index", index)
+        ids[key] = id
+    end
+
+    return hunter:call(API.request, LAYER_BASE, id, false) == true
+end
+
+-- Requests a sub action by its static id, e.g. ("app.WpCommonSubAction.SetID", "AIM_START").
+function core.request_sub(hunter, set, name)
+    local td = sdk.find_type_definition(set)
+    local field = td and td:get_field(name)
+    local id = field and field:get_data(nil)
+    if not id or not LAYER_SUB then
+        return false
+    end
+
+    return hunter:call(API.request, LAYER_SUB, id, false) == true
+end
+
+-- Returns the resource holder the engine's setters expect, cached per path.
+local holders = {}
+
+function core.resource(resource_type, path)
+    local holder = holders[path]
+    if not holder then
+        local resource = sdk.create_resource(resource_type, path)
+        if not resource then
+            return nil
+        end
+
+        holder = resource:add_ref():create_holder(resource_type .. "Holder"):add_ref()
+        holders[path] = holder
+    end
+
+    return holder
+end
+
+-- Loading is asynchronous and the engine's setters do nothing on a resource that is still loading. A GUI's
+-- view, for example, is built inside set_Asset or never.
+local warm_at
+
+function core.preload(list)
+    for _, item in ipairs(list) do
+        core.guard("preload", core.resource, item[1], item[2])
+    end
+
+    warm_at = os.clock() + 2
+end
+
+function core.preloaded()
+    return warm_at ~= nil
+end
+
+function core.warmed()
+    return warm_at ~= nil and os.clock() >= warm_at
+end
+
+-- Adds a .motbank to a Motion component as an extra bank. Safe to call again.
+function core.attach_bank(motion, resource_path)
+    local count = motion:call(API.bank_count)
+    for slot = 0, count - 1 do
+        local bank = motion:call(API.get_bank, slot)
+        local holder = bank and bank:call(API.bank_resource)
+        local path = holder and holder:call("get_ResourcePath")
+        if path and path:lower() == resource_path:lower() then
+            return true
+        end
+    end
+
+    local holder = core.resource("via.motion.MotionBankResource", resource_path)
+    if not holder then
+        return false
+    end
+
+    local bank = sdk.create_instance("via.motion.DynamicMotionBank"):add_ref()
+    bank:call(API.set_bank_resource, holder)
+    motion:call(API.set_bank_count, count + 1)
+    motion:call(API.set_bank, count, bank)
+    motion:call(API.setup_banks)
+    return true
+end
+
+-- Retail has no command for the Boost inputs, so they are read raw: a via.hid.GamePadButton mask for the pad
+-- chord and virtual-key codes for the keyboard.
+local held, pressed = {}, {}
+
+function core.poll_input()
+    local buttons = 0
+    local pad = sdk.get_native_singleton("via.hid.GamePad")
+    local device = pad and sdk.call_native_func(pad, GAMEPAD, "get_MergedDevice")
+    if device then
+        buttons = device:call(API.pad_buttons) or 0
+    end
+
+    local cfg = core.cfg
+
+    local now = {
+        boost_action = reframework:is_key_down(cfg.key_boost_action),
+        boost_toggle = (cfg.pad_boost_toggle ~= 0 and buttons & cfg.pad_boost_toggle == cfg.pad_boost_toggle)
+            or reframework:is_key_down(cfg.key_boost_toggle),
+    }
+
+    for name, down in pairs(now) do
+        pressed[name] = down and not held[name]
+        held[name] = down
+    end
+
+    core.buttons = buttons
+end
+
+function core.pressed(name)
+    return pressed[name] == true
+end
+
+function core.held(name)
+    return held[name] == true
+end
+
+return core
