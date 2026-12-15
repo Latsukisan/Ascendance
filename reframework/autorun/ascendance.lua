@@ -10,8 +10,9 @@ local kit = require("ascendance.kit")
 local loading = require("ascendance.loading")
 local training = require("ascendance.training")
 local hints = require("ascendance.hints")
+local wp00 = require("ascendance.wp00")
 local wp03 = require("ascendance.wp03")
-local weapons = { wp03 }
+local weapons = { wp00, wp03 }
 local common = require("ascendance.data.common")
 
 local function weapon_of(p)

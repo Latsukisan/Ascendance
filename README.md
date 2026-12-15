@@ -2,7 +2,10 @@
 
 Backports content from the *Monster Hunter Wilds: Ascendance* beta client to the base game as a
 REFramework mod.  
-Current status: the Boost system (gauge, Boost Bracer, HUD, sounds, effects) and the Long Sword (Wp03) moves.
+Current status:
+- Boost system (gauge, Boost Bracer, HUD, sounds, effects).
+- Great Sword (Wp00) moves.
+- Long Sword (Wp03) moves.
 
 ## Install
 
@@ -12,7 +15,7 @@ Current status: the Boost system (gauge, Boost Bracer, HUD, sounds, effects) and
 4. Settings are under *Script Generated UI → Ascendance* in the REFramework menu. Make sure it is enabled.
 
 Alternatively, use [Fluffy Mod Manager](https://www.fluffyquack.com/) to install/uninstall the mod if you prefer it.  
-Tested with Ver. 1.043.00.00. The mod may or may not break with other version.
+Tested with Game Ver. 1.043.00.00. The mod may or may not break with other version.
 
 ## Uninstall
 
