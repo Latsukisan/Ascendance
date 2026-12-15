@@ -451,10 +451,11 @@ return {
       bracer_fx_range = {
         {
           from = 20.0,
-          to = 40.0,
+          to = 78.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_rot = {
@@ -476,7 +477,7 @@ return {
         },
       },
       timer_rate = {
-        {0.0, 40.0, 0.0},
+        {0.0, 78.0, 0.0},
       },
       blend = {0, 3, 1, 0},
     },
@@ -511,17 +512,18 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 64.0,
+          to = 63.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_rot = {
         {0.0, 64.0, 0.0, 40.0, 0.0},
       },
       timer_rate = {
-        {0.0, 64.0, 0.0},
+        {0.0, 63.0, 0.0},
       },
       blend = {0, 10, 1, 0},
     },
@@ -650,6 +652,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = false,
           option = nil,
+          on = nil,
         },
       },
       bracer_rot = {
@@ -836,6 +839,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_rot = {
@@ -892,17 +896,18 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 142.0,
+          to = 141.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_rot = {
         {0.0, 142.0, 0.0, 40.0, 0.0},
       },
       timer_rate = {
-        {0.0, 142.0, 0.0},
+        {0.0, 141.0, 0.0},
       },
       blend = {0, 10, 1, 0},
       blend_from = {
@@ -1034,6 +1039,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = false,
           option = nil,
+          on = nil,
         },
       },
       bracer_rot = {
@@ -1098,14 +1104,15 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 495.0,
+          to = 360.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       timer_rate = {
-        {0.0, 495.0, 0.0},
+        {0.0, 360.0, 0.0},
       },
       blend = {0, 10, 1, 0},
     },
@@ -1140,14 +1147,15 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 495.0,
+          to = 360.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       timer_rate = {
-        {0.0, 495.0, 0.0},
+        {0.0, 360.0, 0.0},
       },
       blend = {0, 10, 1, 0},
     },
@@ -1182,14 +1190,15 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 495.0,
+          to = 55.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       timer_rate = {
-        {0.0, 495.0, 0.0},
+        {0.0, 55.0, 0.0},
       },
       blend = {0, 10, 1, 0},
     },
@@ -1224,14 +1233,15 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 495.0,
+          to = 55.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       timer_rate = {
-        {0.0, 495.0, 0.0},
+        {0.0, 55.0, 0.0},
       },
       blend = {0, 10, 1, 0},
     },
@@ -1395,10 +1405,11 @@ return {
       bracer_fx_range = {
         {
           from = 42.0,
-          to = 360.0,
+          to = 355.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_rot = {
@@ -1503,10 +1514,11 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 55.0,
+          to = 56.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       bracer_fx = {
@@ -1627,6 +1639,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = false,
           option = nil,
+          on = nil,
         },
       },
       bracer_fx = {
@@ -1710,7 +1723,7 @@ return {
       },
       loops = false,
       timer_rate = {
-        {0.0, 131.0, 0.0},
+        {0.0, 138.0, 0.0},
       },
       bracer_fx_range = {
         {
@@ -1719,6 +1732,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = false,
           option = nil,
+          on = nil,
         },
         {
           from = 50.0,
@@ -1726,6 +1740,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = false,
           option = nil,
+          on = nil,
         },
       },
       bracer_fx = {
@@ -1859,7 +1874,7 @@ return {
       },
       loops = false,
       timer_rate = {
-        {0.0, 230.0, 0.0},
+        {0.0, 137.0, 0.0},
       },
       effect_sounds = {
         {
@@ -1917,7 +1932,7 @@ return {
       },
       loops = false,
       timer_rate = {
-        {0.0, 60.0, 0.0},
+        {0.0, 148.0, 0.0},
       },
       effect_sounds = {
         {
@@ -2049,7 +2064,7 @@ return {
       },
       loops = false,
       timer_rate = {
-        {0.0, 230.0, 0.0},
+        {0.0, 132.0, 0.0},
       },
       bracer_fx = {
         {
@@ -2294,17 +2309,18 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 142.0,
+          to = 96.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       bracer_rot = {
         {0.0, 142.0, 0.0, 40.0, 0.0},
       },
       timer_rate = {
-        {0.0, 142.0, 0.0},
+        {0.0, 96.0, 0.0},
       },
       blend = {0, 10, 1, 0},
     },
@@ -3249,10 +3265,11 @@ return {
       bracer_fx_range = {
         {
           from = 12.0,
-          to = 12.0,
+          to = 19.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_rot = {
@@ -3308,10 +3325,11 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 30.0,
+          to = 40.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       bracer_rot = {
@@ -3367,10 +3385,11 @@ return {
       bracer_fx_range = {
         {
           from = 0.0,
-          to = 29.0,
+          to = 40.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = nil,
+          on = nil,
         },
       },
       bracer_rot = {
@@ -5630,7 +5649,8 @@ return {
           to = 80.0,
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
-          option = nil,
+          option = "OptionA",
+          on = false,
         },
       },
     },
@@ -5650,6 +5670,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_fx = {
@@ -5706,6 +5727,7 @@ return {
           id = "PL_GAUNTLET_BOOST_REINFORCE",
           keep = true,
           option = "OptionA",
+          on = true,
         },
       },
       bracer_fx = {

@@ -7,7 +7,7 @@ local sound = require("ascendance.sound")
 local spec = require("ascendance.data.common").bracer
 
 local bracer = { object = nil, owner = nil, layer = nil, state = nil, failed = false }
-local glow, range, range_idle, range_option, range_keep, track_key, track_frame
+local glow, range, range_idle, range_on, range_keep, track_key, track_frame
 local cue -- sparkles of the trigger window, see bracer.cue
 local RESTART = 10 -- a motion that jumps back this many frames was restarted
 
@@ -193,9 +193,13 @@ local function play(name)
     bracer.state = name
 end
 
+local function plain(option)
+    return (option:gsub("^%$", ""))
+end
+
 local function switches(option)
     if option then
-        return { [option:gsub("^%$", "")] = true }
+        return { [plain(option)] = true }
     end
 end
 
@@ -292,20 +296,21 @@ function bracer.tracks(p, entry, filters)
     end
 
     local key = entry and (p.bank * 4096 + p.motion_id) or nil
-    -- a trigger fires once, until the motion changes or jumps back
-    local from = (key ~= nil and key == track_key and p.frame >= track_frame - RESTART) and track_frame or -1
+    -- A trigger fires once, until the motion changes or jumps back. A motion first seen late catches up RESTART
+    -- frames at most.
+    local from = (key ~= nil and key == track_key and p.frame >= track_frame - RESTART) and track_frame
+        or math.max(p.frame - RESTART, -1)
     local inside
 
     if entry then
         for _, t in ipairs(entry.bracer_fx or {}) do
-            local on = (not t.when or (filters and filters[t.when])) and not (t.unless and filters and filters[t.unless])
-            if on and t.at > from and t.at <= p.frame then
+            if core.met(t, filters) and t.at > from and t.at <= p.frame then
                 core.guard("bracer effect", trigger, p, t)
             end
         end
 
         for _, r in ipairs(entry.bracer_fx_range or {}) do
-            if r.to > r.from and p.frame >= r.from and p.frame <= r.to then
+            if r.to > r.from and p.frame >= r.from and p.frame <= r.to and core.met(r, filters) then
                 inside = r
             end
         end
@@ -313,14 +318,15 @@ function bracer.tracks(p, entry, filters)
 
     if inside then
         range_idle, range_keep = 0, inside.keep
+        local running = range
+        range = loop(range, inside.id, inside.on and inside.option or nil)
 
-        if range and inside.option ~= range_option then
-            -- the track's switch changed: restart the effect with the new one, the loop sound keeps playing
-            fx.stop(range)
-            range = effect(inside.id, inside.option, nil, nil, nil, nil, nil, true)
+        if range ~= running then
+            range_on = inside.on == true
+        elseif inside.option and inside.on ~= range_on then -- a motion without the switch leaves it as it is
+            core.guard("bracer effect", fx.switch, range, plain(inside.option), inside.on)
+            range_on = inside.on
         end
-
-        range, range_option = loop(range, inside.id, inside.option), inside.option
     elseif range then
         range_idle = range_idle + 1
 

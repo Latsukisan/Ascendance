@@ -709,6 +709,12 @@ local function drive(p, host, dt)
 
     if not host.applied then
         if on_carrier then
+            if carrier and WP.motion_speed then
+                -- cIaiWpOff sets the Quick Sheathe speed in its first update, before it can be held. The beta's moves
+                -- start at normal speed.
+                p.hunter:call(WP.motion_speed, 1.0)
+            end
+
             apply(p, host, data.bank, host.motion)
 
             if host.name == "down_sheathe" and host.way and WP.turn_to and WP.action_object then
@@ -2148,7 +2154,7 @@ local weapon_actions
 
 local function refuse(args, field)
     local host, p = wp03.host, core.player
-    if not p or p.weapon ~= TACHI then
+    if not p or p.weapon ~= TACHI or kit.not_ours(p, args[3]) then
         return
     end
 

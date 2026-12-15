@@ -23,6 +23,7 @@ local API = core.api {
     state = { "via.effect.EffectPlayer", "get_State()" },
     ready = { "via.effect.EffectPlayer", "get_ReadyResource()" },
     add_extern = { "via.effect.EffectPlayer", "addExternParameter(via.effect.ExternParameter)" },
+    get_extern = { "via.effect.EffectPlayer", "getExternParameter(System.String)" },
     extern_name = { "via.effect.ExternParameter", "set_Name(System.String)" },
     extern_color = { "via.effect.ExternParameter", "set_Color(via.Color)" },
 }
@@ -135,6 +136,18 @@ function fx.play(spec)
 
     fx.live[#fx.live + 1] = handle
     return handle
+end
+
+-- Turns a switch of a running effect on or off, the way the game does it (base game 0x9c2a339).
+function fx.switch(handle, name, on)
+    if not handle or not handle.player or not API.get_extern or not can_type() then
+        return
+    end
+
+    local parameter = handle.player:call(API.get_extern, name)
+    if parameter then
+        parameter:write_float(BOOL_VALUE, on and 1.0 or 0.0)
+    end
 end
 
 function fx.stop(handle)
