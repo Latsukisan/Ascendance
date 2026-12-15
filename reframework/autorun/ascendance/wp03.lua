@@ -4,11 +4,23 @@ local core = require("ascendance.core")
 local boost = require("ascendance.boost")
 local bracer = require("ascendance.bracer")
 local fx = require("ascendance.fx")
+local kit = require("ascendance.kit")
 local sound = require("ascendance.sound")
 local data = require("ascendance.data.wp03")
 
 local TACHI = core.enum("app.WeaponDef.TYPE", "TACHI")
 local wp03 = { type = TACHI, host = nil, ready = false, red_parries = 0, rest = {} }
+
+wp03.rules = data.boost
+wp03.effects = { data.burst.effect, data.burst.instant.path }
+
+wp03.sounds = {
+    file = "11_TriggerInfoList/2_00_00/Weapon/HunterWp03_Effect_2_00_00_TriggerInfoListData.user",
+    trigger = 1113993379, -- one id from that list
+    media = "12_Bank/2_00_00/Weapon/Wp03/Wp03_2_00_00_m_BankListData.user",
+    bank = "Wp03_Cmn_2_00_00_m",
+}
+
 local API = core.API
 
 local WP = core.api {
@@ -24,16 +36,12 @@ local WP = core.api {
     stamina = { "app.HunterCharacter", "get_HunterStamina()" },
     use_stamina = { "app.cHunterStamina", "requestUseStaminaContinuous(System.Single)" },
     stamina_left = { "app.cHunterStamina", "get_Stamina()" },
-    status = { "app.HunterCharacter", "get_HunterStatus()" },
-    armor_rate = { "app.cHunterStatus", "set_OverwriteHyperArmorDamageReduceRate(System.Nullable`1<System.Single>)" },
     on_status = { "app.HunterCharacter", "onHunterStatusFlag(app.HunterDef.STATUS_FLAG)" },
     context = { "app.HunterCharacter", "get_HunterContext()" },
     extend = { "app.HunterCharacter", "get_HunterExtend()" },
     camera_request = { "app.cHunterContext", "get_CameraRequest()" },
     camera_flag = { "app.cHunterCameraRequest", "onFlag(app.cHunterCameraRequest.FLAG)" },
     action_arg = { "app.cHunterContext", "get_ActionArg()" },
-    next_arg = { "app.cHunterContext", "get_NextActionArg()" },
-    mark = { "app.cHunterActionArg", "setMarkedWorldPos(via.vec3)" },
     parry_target = { "app.cHunterWeaponHandlingBase", "get_ParryTarget()" },
     turn = { "app.CharacterBase", "turnDirection(via.vec3, System.Single, ace.AceUtil.DIR4_FBLR)" },
     object = { "app.CharacterBase", "get_GameObject()" },
@@ -41,13 +49,9 @@ local WP = core.api {
     forward = { "via.Transform", "get_AxisZ()" },
     valid = { "via.GameObject", "get_Valid()" },
     motion_speed = { "app.HunterCharacter", "set_ActionMotionSpeed(System.Single)" },
-    input_dir = { "app.cHunterActionArg", "get_InputWorldDir()" },
     look_dir = { "app.cHunterActionArg", "get_CameraLookAtDir()" },
-    input_on = { "app.cHunterActionArg", "get_IsEnableInputWorldDir()" },
     stamina_use = { "app.cHunterStamina", "requestUseStaminaTrigger(System.Single)" },
     action_object = { "ace.cActionController", "get_CurrentAction()" },
-    add_filter = { "app.cMotionSequenceFilterManager",
-        "addMotionSequenceFilter(app.MOTION_SEQUENCE_FILTER_ID, System.Boolean, System.Int32)" },
     root_delta = { "app.HunterCharacter", "adjustMotionRootDelta(via.vec3, via.Quaternion)" },
     warp = { "app.HunterCharacter", "requestPhantomWarp(via.vec3, System.Nullable`1<via.Quaternion>, System.Single, "
         .. "System.Nullable`1<ace.mcPhantomWarp.OPTION>)" },
@@ -61,7 +65,6 @@ local WP = core.api {
         "success(app.cPlayerBTableCommandWork, app.btable.PlCommand.cRequestActionFullArg)" },
     delay_info = { "app.cHunterWp03Handling", "makeDelayShellInfo(app.HitInfo, System.Boolean)" },
     iai_success = { "app.cHunterWp03Handling", "doOnIaiKijinMikiriSuccessed()" },
-    speed_now = { "app.HunterCharacter", "get_ActionMotionSpeed()" },
     skill = { "app.HunterCharacter", "get_HunterSkill()" },
     sheathe_rate = { "app.cHunterSkill", "getSkillWpOffIaiMotionSpeedRate()" },
     is_aim = { "app.cHunterContext", "get_IsAim()" },
@@ -71,28 +74,12 @@ local WP = core.api {
     aim_dir = { "app.HunterCharacter", "getAimTurnWpOffsetDir(app.WeaponDef.TYPE)" },
     y_rotator = { "app.HunterCharacter", "startAngleYRotator(System.Single, System.Single, "
         .. "app.mcAngleYRotator.SET_TYPE, via.curve.EaseType, System.Boolean)" },
-    blend_rate = { "via.motion.TreeLayer", "set_BlendRate(System.Single)" },
-    set_frame = { "via.motion.TreeLayer", "set_Frame(System.Single)" },
-    set_motion = { "ace.cCharacterMotionSupporter", "setMotion(System.UInt32, System.Int32)" },
-    set_motion_ex = { "ace.cCharacterMotionSupporter", "setMotionEx(System.UInt32, ace.MOTION_SET_DETAIL, System.Int32)" },
-    customizer = { "app.HunterCharacter", "get_SubMotionWatcherCustomizer()" },
-    activate = { "app.HunterCharacter", "activateMiniComponent_AfterAction(app.HunterDef.MINI_COMPONENT_AFTER_ACTION)" },
-    watch_layers = { "app.mcSubMotionWatcher", "get_LayerNum()" },
-    watch_begin = { "app.mcSubMotionWatcher", "preStartWatchingSubMotion(System.Int32, via.motion.BlendMode)" },
-    watch_start = { "app.mcSubMotionWatcher", "startWatchingSubMotion(System.Int32, app.mcSubMotionWatcher.cRegisterInfo)" },
-    watch_finish = { "app.mcSubMotionWatcher", "finishSubMotion(System.Int32)" },
-    custom_start = { "app.cHunterSubMotionWatcherCustomizer",
-        "startWatchingCustom(System.Int32, app.cHunterSubMotionWatcherCustomizer.cRegisterInfo)" },
-    custom_external = { "app.cHunterSubMotionWatcherCustomizer", "setExternalBlendRate(System.Int32, System.Single)" },
-    rates_new = { "app.HUNTER_MOVING_BLEND_RATE", ".ctor(System.Single)" },
     flag_on = { "app.HunterCharacter", "onHunterContinueFlag(app.HunterDef.CONTINUE_FLAG)" },
-    blend_mode = { "via.motion.TreeLayer", "set_BlendMode(via.motion.BlendMode)" },
     charge_enter = { "app.Wp03Action.cKijinCharge", "doEnter()" },
     charge_sub_enter = { "app.Wp03SubAction.cKijinCharge", "doEnter()" },
     action_owner = { "app.cHunterActionBase", "get_Chara()" },
     combo_lv = { "app.cHunterWp03Handling", "get_KijinComboLv()" },
     set_combo_lv = { "app.cHunterWp03Handling", "set_KijinComboLv(app.Wp03Def.KIJIN_COMBO_LV)" },
-    camera_commands = { "app.cPlayerCameraCommandOperator", "update()" },
     cancel = { "app.HunterCharacter", "checkCancelMotion(app.ACTION_CANCEL_INDEX, System.Boolean)" },
     pre_cancel = { "app.HunterCharacter", "checkPreCancelMotion(app.ACTION_CANCEL_INDEX)" },
     table_flag = { "app.HunterCharacter", "checkHunterBTableCommandFlag(app.HunterDef.BTABLE_COMMAND_FLAG)" },
@@ -102,7 +89,6 @@ local WP = core.api {
     sub_start = { "app.HunterCharacter.cMotionSupporter",
         "startLinkedMotion_HunterSubActionCore(app.HUNTER_MOTION_SUB_SET_DETAIL, app.PlayerSubMotionUtil.BlendRatePack, System.Boolean)" },
     charge_sub_update = { "app.Wp03SubAction.cKijinCharge", "doUpdate()" },
-    apply_filter = { "app.cMotionSequenceFilterManager", "applyFilter(System.Int32)" },
     combo_table = { "app.user_data.cActionGuideDataSetting", "get_ActionGuideData_Wp03Cobmo()" }, -- the typo is the game's
 }
 
@@ -146,7 +132,6 @@ local HYPER_ARMOR = core.enum("app.HunterDef.STATUS_FLAG", "HYPER_ARMOR")
 local FRONT = core.enum("ace.AceUtil.DIR4_FBLR", "F")
 local RED_RECOVER = { 10, 5, 3, 0 }  -- Wp03ActionParam._RedSlashRoundAuraRecover1..3 and ..Min (spirit gauge seconds)
 local STANCE_STAMINA = 20            -- per second (TYPE_Fixed WP03_BOOST_ACTION)
-local ARMOR_RATE = 0.3               -- _HyperArmor_DamageRedureRate_Sp
 -- cParryCloseMove._HomingTurnSpeed, _FastTurnSpeed, _InputTurnSpeed (degrees per second)
 local HOMING_TURN, FAST_TURN, INPUT_TURN = 90, 210, 30
 local DASH_SCALE_FROM = 42 -- motion 520/25 reads its dash target at this frame (MotTransScaleTargetDynamic)
@@ -155,8 +140,6 @@ local ROUND = core.enum("app.Wp03Def.KIJIN_ACTION_TYPE", "KIJIN_SLASH_ROUND")
 local CHARGE_FASTEST = core.enum("app.Wp03Def.KIJIN_CHARGE_SPEED_TYPE", "FROM_KIJIN3")
 local COMBO_THIRD = core.enum("app.Wp03Def.KIJIN_COMBO_LV", "FROM_KIJIN3")
 local STAMINA_STOP = core.enum("app.HunterDef.STATUS_FLAG", "STAMINA_STOP_AUTO_RECOVER")
-local ACTION_ID = sdk.find_type_definition("ace.ACTION_ID")
-local SHEATHES = "cWpOff cWpMoveOff cWpDodgeOff" -- refused during the gesture (WEAPON_MOVE_OFF_DISABLE in the beta)
 local DOUBLE_SLASH_TURN = 0.5        -- cIaiMoveWpOffSlash._StartTurnTime
 local BLEND_BACK = { 0, 10, 1, 0 } -- blend into a base game motion: 10 frames, front fade
 local STANCE_TURN = 250              -- cBoostAction._TurnSpeed (degrees per second)
@@ -174,7 +157,6 @@ local PHASE_1 = core.enum("app.HunterDef.ACTION_PHASE", "PHASE_1")
 local FROM_BACK = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "SMASH_SMALL_STAND_FROM_BACK")
 local DOWN_SLOT = core.enum("app.motion_track.WpCancelBase.COMMON", "DOWN_TO_ATTACK")
 local CHARGE_LOOP = 0x14119 -- cKijinCharge's loop (20/281)
-local CHORD_WAIT = 0.12    -- seconds to hold back the camera button's lock-on, in case the other chord button follows
 local INSTANT_SHELL = { [8] = 25, [9] = 26, [10] = 27 } -- delayed slash shell per spirit level
 local IAI_HELD = 3 -- not a real cIaiWpOff phase, so its update only runs the timer
 local IAI_LOOP = 1         -- cIaiWpOff.PHASE, stance loop
@@ -189,15 +171,6 @@ local POINT_ATTACK = core.enum("app.HunterDef.AIM_TYPE", "POINT_ATTACK") -- aimi
 -- second variant.
 local MIKIRI = core.enum("app.EffectID_Common.ID", "PL_WP03_MIKIRI")
 local MIKIRI_PARAMETER = { 830237709, 1.0, 3.0, 0.0 } -- { id, value, seconds, value afterwards }
-local DRAW = { 1, 1 }      -- the draw with the _WpOnBoostAction window (motions 20/243 and 20/322)
--- Sheathed common actions: idle, walk, run, dash, stops and turns.
--- ponytail: the beta has these rows on the sub action cNothing, for any base action.
-local SHEATHED_PLAIN = { [1] = true }
-
-for index = 7, 15 do
-    SHEATHED_PLAIN[index] = true
-end
-
 local FINISH_FLAGS = {} -- set on every frame of the finisher
 
 for _, name in ipairs({ "DISABLE_PRESS", "DISABLE_FLOW", "MOVING", "ADJUST_ROOT_DELTA_Y_ZERO" }) do
@@ -210,8 +183,8 @@ local NO_LOCKON = core.enum("app.cHunterCameraRequest.FLAG", "DISABLE_LOCKON") -
 local NO_SEIKRET = { core.enum("app.HunterDef.CONTINUE_FLAG", "DISABLE_PORTER_CALL"),
     core.enum("app.HunterDef.CONTINUE_FLAG", "DISABLE_PORTER_RIDE") }
 local GESTURE_SOUND = { boost_on = { 8, 2210627607 }, boost_failed = { 4, 1025126091 } } -- { frame, trigger } from the motions' sound tracks
-local GESTURE_FADE = 80 -- a moving hunter drops the gesture from this frame (_OverwriteMovingBlendRate_3)
 local UPPER = { boost_on = 1, boost_off = 3, boost_failed = 5 } -- upper body versions of the gesture motions
+local STANDING_GESTURES = { boost_on = true, boost_failed = true }
 local WALK_CHARGE = { BOOST_ACTION_FINISH = { { 0, math.huge } }, Basic02_BoostTriggerTiming = { { 0, math.huge } } }
 -- Sounds of the two effects this script plays itself. The ones played by the motions are in
 -- data.motions[id].effect_sounds. An id is the hash of "EFF_START_" + the effect entry's GUID.
@@ -220,30 +193,20 @@ local BURST_SOUND = 2783873228   -- 11_it03_504, the multislash's delayed bursts
 
 -- Which weapon actions each move can go into, from the beta's command table. The carrier has its own follow-ups on
 -- the same buttons, so everything else is refused while the move plays.
-local function set(...)
-    local out = {}
-
-    for _, name in ipairs({ ... }) do
-        out[name] = true
-    end
-
-    return out
-end
-
 local FOLLOW = {
     none = {},
-    slash = set("cWeakHitStart", "cMikiriSlash", "cKijinStub", "cIaiWpOff", "cSlash1", "cUSlash", "cLeftStepSlash",
+    slash = kit.set("cWeakHitStart", "cMikiriSlash", "cKijinStub", "cIaiWpOff", "cSlash1", "cUSlash", "cLeftStepSlash",
         "cRightStepSlash", "cBackSlash"),
-    finish = set("cWeakHitStart", "cMikiriSlash", "cKijinStub", "cIaiWpOff", "cSlash1", "cUSlash", "cLeftStepSlash",
+    finish = kit.set("cWeakHitStart", "cMikiriSlash", "cKijinStub", "cIaiWpOff", "cSlash1", "cUSlash", "cLeftStepSlash",
         "cRightStepSlash", "cBackSlash", "cKijinCharge", "cKijinSlash1"),
-    dash = set("cWeakHitStart", "cIaiWpOff"),
-    sheathe = set("cIaiEnd", "cIaiSlash", "cIaiKijinSlash", "cIaiKijinSlashWhite", "cIaiKijinSlashYellow",
+    dash = kit.set("cWeakHitStart", "cIaiWpOff"),
+    sheathe = kit.set("cIaiEnd", "cIaiSlash", "cIaiKijinSlash", "cIaiKijinSlashWhite", "cIaiKijinSlashYellow",
         "cIaiKijinSlashRed"),
-    iai = set("cWeakHitStart", "cKijinStub", "cSlash1", "cIaiWpOff", "cKijinCharge", "cKijinSlash3"),
+    iai = kit.set("cWeakHitStart", "cKijinStub", "cSlash1", "cIaiWpOff", "cKijinCharge", "cKijinSlash3"),
 }
 
 -- stance motions where the hunter stands: start, loop, turns, and the stop after the dash
-local STANDING = set(13, 14, 16, 17, 18, 19, 40)
+local STANDING = kit.set(13, 14, 16, 17, 18, 19, 40)
 
 -- Motion ids are the beta's, the carriers were picked for this mod. cRedKijinSlashFinal has the usual attack
 -- follow-ups, cBackSlash is a plain attack without code of its own.
@@ -266,7 +229,7 @@ local MOVES = {
     close_hit = { carrier = "cRedKijinSlashFinal", keep = true, allow = FOLLOW.slash, first = function() return 28 end },
     -- Double Slash (cIaiMoveWpOffSlash), ends in Special Sheathe
     double_slash = { carrier = "cIaiWpOff", allow = FOLLOW.sheathe,
-        first = function(p) return wp03.steering(p) and 45 or 44 end, sheathe = true },
+        first = function(p) return kit.steering(p) and 45 or 44 end, sheathe = true },
     -- Special Sheathe from a knockdown (cDownFaceDownToAttack, cDownFaceUpToAttack). The caller picks the motion,
     -- 50 to 53.
     down_sheathe = { carrier = "cIaiWpOff", allow = FOLLOW.sheathe, first = function(_, motion) return motion or 50 end,
@@ -278,12 +241,6 @@ local MOVES = {
     boost_on = { carrier = "cIdle", first = function() return 0 end, back = true },
     boost_failed = { carrier = "cIdle", first = function() return 4 end, back = true },
 }
-
--- Boost on with the chord. If Boost is already on, this spends gauge to extend it. The effect restarts either way.
-local function switch_on(quiet)
-    boost.request("BOOST", quiet)
-    bracer.reignite()
-end
 
 function wp03.level(p)
     local level = WP.aura and p.handling:call(WP.aura) or AURA_NONE
@@ -439,7 +396,7 @@ local function update_burst(p, dt)
 
     -- with records there will be a burst, so enable the finisher's effects for it
     if next(records) then
-        core.guard("sequence filter", wp03.filter, p, BURST_FILTER[1], BURST_FILTER[2])
+        core.guard("sequence filter", kit.filter, p, BURST_FILTER[1], BURST_FILTER[2])
     end
 
     if pending then
@@ -489,21 +446,6 @@ local function share_hits(p)
     sharing = blade:add_ref()
 end
 
-local function in_window(windows, flag, frame)
-    local list = windows and windows[flag]
-    if not list then
-        return false
-    end
-
-    for _, w in ipairs(list) do
-        if frame >= w[1] and frame <= w[2] then
-            return true
-        end
-    end
-
-    return false
-end
-
 -- Tracks of the current motion, from the beta bank or the base game's.
 local function tracks(p)
     if p.bank == data.bank then
@@ -517,35 +459,14 @@ local function tracks(p)
     end
 end
 
--- Stick direction in world space (cHunterActionArg.InputWorldDir).
-function wp03.input_dir(p)
-    local context = WP.context and p.hunter:call(WP.context)
-    local arg = context and WP.action_arg and context:call(WP.action_arg)
-    return arg and WP.input_dir and arg:call(WP.input_dir) or nil
-end
+local parts = kit.new(wp03, data, {
+    tracks = tracks,
+    upper = UPPER,
+    sound_at = { boost_on = GESTURE_SOUND.boost_on[1], boost_failed = GESTURE_SOUND.boost_failed[1] },
+    standing = STANDING_GESTURES,
+})
 
--- True while there is movement input, stick or keyboard (cHunterActionArg.IsEnableInputWorldDir). The beta's
--- actions check the same flag.
-function wp03.steering(p)
-    local context = WP.context and p.hunter:call(WP.context)
-    local arg = context and WP.action_arg and context:call(WP.action_arg)
-    return (arg ~= nil and WP.input_on ~= nil and arg:call(WP.input_on) == true) or core.stick(p)
-end
-
--- Turns the hunter toward the stick by up to `degrees`. Returns false without stick input.
-local function steer(p, degrees)
-    if not (core.stick(p) and WP.turn and FRONT) then
-        return false
-    end
-
-    local way = wp03.input_dir(p)
-    if not way or way:length() <= 0.01 then
-        return false
-    end
-
-    p.hunter:call(WP.turn, way, degrees, FRONT)
-    return true
-end
+wp03.parts = parts
 
 -- Hold time for a long press of ATTACK_SP (Wp03ActionParam._KijinChargePressTime).
 function wp03.press_time(p)
@@ -555,22 +476,6 @@ function wp03.press_time(p)
     end)
 
     return ok and type(value) == "number" and value or 0.2
-end
-
--- Motion speed at a frame: 1 before the first key, linear between keys, the last value after.
-function wp03.speed_at(keys, frame)
-    if #keys == 0 or frame < keys[1][1] then
-        return 1.0
-    end
-
-    for i = 1, #keys - 1 do
-        local a, b = keys[i], keys[i + 1]
-        if frame < b[1] then
-            return a[2] + (b[2] - a[2]) * (frame - a[1]) / (b[1] - a[1])
-        end
-    end
-
-    return keys[#keys][2]
 end
 
 -- During the multislash's hops the stick adds to the movement direction. The base game's adjustMotionRootDelta does
@@ -621,68 +526,12 @@ local function rush_move(args)
     sdk.set_native_field(args[3], VEC3, "z", sz * scale)
 end
 
--- Turns on a motion sequence filter, which enables some tracks of the converted motions. Sets page 0 and the effect
--- page 1, or only the given page.
-local filter_id
-
-function wp03.filter(p, number, only)
-    local manager = p.hunter:get_field("_MotionSequenceFilterManager")
-    if not manager or not WP.add_filter then
-        return
-    end
-
-    filter_id = filter_id or ValueType.new(sdk.find_type_definition("app.MOTION_SEQUENCE_FILTER_ID"))
-    filter_id:set_field("FilterNo", number)
-
-    for page = only or 0, only or 1 do
-        filter_id:set_field("PageNo", page)
-        manager:call(WP.add_filter, filter_id, false, 0)
-    end
-end
-
--- The status clears this every frame.
-local rate
-
-local function armor(p)
-    local status = WP.status and p.hunter:call(WP.status)
-    if not status or not WP.armor_rate then
-        return
-    end
-
-    if not rate then
-        rate = ValueType.new(sdk.find_type_definition("System.Nullable`1<System.Single>"))
-        rate:set_field("_HasValue", true)
-        rate:set_field("_Value", ARMOR_RATE)
-    end
-
-    status:call(WP.armor_rate, rate)
-end
-
 -- The Follow-up Crescent dash goes to the monster whose attack was offset.
 local function dash_target(host)
     local target = host.target
     if target and WP.valid and target:call(WP.valid) == true then
         return core.position(target)
     end
-end
-
-local function mark(p, at, upcoming)
-    local context = WP.context and p.hunter:call(WP.context)
-    local arg = context and (upcoming and WP.next_arg and context:call(WP.next_arg) or WP.action_arg and context:call(WP.action_arg))
-    if arg and WP.mark then
-        arg:call(WP.mark, at)
-    end
-end
-
-local function on_action(p, ...)
-    for _, class in ipairs({ ... }) do
-        local action = data.actions[class]
-        if action and p.category == action[1] and p.index == action[2] then
-            return true
-        end
-    end
-
-    return false
 end
 
 -- Returns the Special Sheathe action (cIaiWpOff) if it is the current one.
@@ -751,7 +600,7 @@ function wp03.stop()
 
     -- Boost still turns on if the gesture is cut short before its trigger frame
     if host and host.name == "boost_on" and not host.requested and boost.available("BOOST") then
-        switch_on()
+        kit.switch_on()
     end
 end
 
@@ -891,20 +740,20 @@ local function drive(p, host, dt)
         -- if the carrier ended by itself.
         local from, name = host.motion, host.name
 
-        if move.back and on_action(p, "cIdle", "cIdleTurn") then
+        if move.back and parts.on_action(p, "cIdle", "cIdleTurn") then
             -- the idle action changed, so continue the gesture on the new one
             host.action, host.lost = { p.category, p.index }, 0
             p.layer:call(API.change_motion_blend, data.bank, host.motion, host.frame or 0.0, 6.0, 1, 0)
             return
         end
 
-        if move.back and host.frame and wp03.gesture_on
-            and on_action(p, "cMove", "cMoveTurn", "cMoveStop", "cAimIdle", "cAimWalk", "cAimWalkStop") then
+        if move.back and host.frame
+            and parts.on_action(p, "cMove", "cMoveTurn", "cMoveStop", "cAimIdle", "cAimWalk", "cAimWalkStop") then
             -- walking or Focus Mode: continue the gesture on the sub layers
             local requested = host.requested
             host.requested = true
             wp03.stop()
-            wp03.gesture_on(p, name, host.frame, requested)
+            parts.gesture(p, name, host.frame, requested)
             return
         end
 
@@ -1015,50 +864,6 @@ local function drive(p, host, dt)
     end
 end
 
--- The beta's Boost commands, using the base game commands on the same buttons.
-local function chord(p)
-    -- Boost Action: hold ATTACK_SP_B and press ATTACK_00 + ATTACK_01, or the single keyboard key.
-    if (core.keep(p, "KEEP_ATTACK_SP_B") and core.command(p, "ATTACK_00_01")) or core.pressed("boost_action") then
-        return true
-    end
-
-    -- ponytail: in Focus Mode the held button is reported as the Focus Strike, so the default pad buttons are
-    -- checked too (R1 held, Triangle + Circle). Remapped pads only work through the commands.
-    local now, before = core.buttons or 0, wp03.buttons or 0
-    return now & 1024 ~= 0 and now & 144 == 144 and before & 144 ~= 144
-end
-
-local function trigger_input(p)
-    -- BOOST_TRIGGER is the same button as ATTACK_SP_B. With ATTACK_SP held, the game only reports the pair.
-    return core.command(p, "ATTACK_SP_B") or wp03.trigger_edge == true
-end
-
-local function phase_reached(motion, phase, frame)
-    for _, key in ipairs(motion and motion.phase or {}) do
-        if key[2] == phase and frame >= key[1] then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function key_at(keys, frame)
-    local now
-
-    for _, key in ipairs(keys or {}) do
-        if frame >= key[1] then
-            now = key[2]
-        end
-    end
-
-    return now
-end
-
-local function phase_now(motion, frame)
-    return key_at(motion and motion.phase, frame)
-end
-
 -- The multislash always goes to its finisher, on Evade or when the slashes stop.
 local function finish_renzoku(p, frame)
     wp03.phase = phase_of(data.motions[20], frame) -- the finisher's strength depends on how far the multislash got
@@ -1067,15 +872,15 @@ end
 
 -- Face up or face down per downed action, for the Special Sheathe from a knockdown.
 -- ponytail: cDurationDamageEnd on the two sliding knockdowns is not checked, cEmShellWaterFlow is missing.
-local FACE_DOWN = set("cDamageSlipBack", "cLandSmashFront", "cLandSmashLeft", "cLandSmashRight", "cDownFaceDownToMove",
+local FACE_DOWN = kit.set("cDamageSlipBack", "cLandSmashFront", "cLandSmashLeft", "cLandSmashRight", "cDownFaceDownToMove",
     "cSmashMiddleFrontToStandUp", "cSmashMiddleLeftToStandUp", "cSmashMiddleRightToStandUp", "cSmashWallCrashLandBack",
     "cLandSmashHyper", "cDownFaceDownStandUp")
 
-local FACE_UP = set("cDamageSlipFront", "cDamageSlipLeft", "cDamageSlipRight", "cLandSmashBack", "cDownFaceUpToMove",
+local FACE_UP = kit.set("cDamageSlipFront", "cDamageSlipLeft", "cDamageSlipRight", "cLandSmashBack", "cDownFaceUpToMove",
     "cSmashMiddleBackToStandUp", "cSmashWallCrashLandFront", "cLandSmashUpper", "cLandSmashUpperReverse",
     "cDamageEx00Middle", "cDamageEx00LargeLand", "cDownFaceUpStandUp")
 
-local FACE_BY_FLAG = set("cSmashSmallLandFront", "cSmashSmallLandBack", "cSmashSmallLandLeft", "cSmashSmallLandRight",
+local FACE_BY_FLAG = kit.set("cSmashSmallLandFront", "cSmashSmallLandBack", "cSmashSmallLandLeft", "cSmashSmallLandRight",
     "cSlipPullLand")
 local common_actions
 
@@ -1158,8 +963,8 @@ local function knockdown(p)
         open, pre = down_window(p)
         -- the beta's stand-up motions still have the window, the base game's do not
         local _, cancel = tracks(p)
-        open = open or in_window(cancel, "DOWN_TO_ATTACK", p.frame)
-        pre = pre or in_window(cancel, "PRE_DOWN_TO_ATTACK", p.frame)
+        open = open or kit.in_window(cancel, "DOWN_TO_ATTACK", p.frame)
+        pre = pre or kit.in_window(cancel, "PRE_DOWN_TO_ATTACK", p.frame)
     end
 
     if (open or pre) and core.command(p, "ATTACK_SP_02") then
@@ -1177,7 +982,7 @@ local function knockdown(p)
     wp03.down_latch = false
     -- stick held backwards: use the motion that gets up toward the back
     local forward = WP.object and p.hunter:call(WP.object):call(WP.transform):call(WP.forward)
-    local way = core.stick(p) and wp03.input_dir(p)
+    local way = core.stick(p) and kit.input_dir(p)
     local back = way and forward and way:dot(forward) < 0
     if not wp03.start(p, "down_sheathe", (face == "up" and 52 or 50) + (back and 1 or 0)) then
         return false
@@ -1185,35 +990,6 @@ local function knockdown(p)
 
     wp03.host.way = forward
     return true
-end
-
--- Signed angle in degrees from the hunter's facing to `way`, on the ground plane. Positive is the beta's turn state
--- L, negative is R.
-local function angle_to(p, way)
-    local forward = WP.object and p.hunter:call(WP.object):call(WP.transform):call(WP.forward)
-    if not way or not forward then
-        return nil
-    end
-
-    -- the beta does not normalize vectors shorter than this
-    local function flat(v)
-        local length = math.sqrt(v.x * v.x + v.z * v.z)
-        if length < 1.1920929e-07 then
-            return v.x, v.z
-        end
-
-        return v.x / length, v.z / length
-    end
-
-    local fx, fz = flat(forward)
-    local wx, wz = flat(way)
-    local angle = math.deg(math.acos(math.max(-1, math.min(1, fx * wx + fz * wz))))
-
-    if wx * fz - wz * fx < 0 then
-        angle = -angle
-    end
-
-    return angle
 end
 
 -- The stance's turn rate by how far off the aim is (_TurnCurve). All keys have flat tangents, so this is a
@@ -1240,7 +1016,7 @@ local function stance_turn_state(p, host)
         return nil
     end
 
-    local angle = angle_to(p, p.hunter:call(WP.aim_dir, TACHI))
+    local angle = kit.angle_to(p, p.hunter:call(WP.aim_dir, TACHI))
     if not angle then
         return nil
     end
@@ -1291,7 +1067,7 @@ local function stance_turn(p, host, flags, frame)
 
     -- only in the standing loop, late in the standing start, and while turning
     if not turning and not (p.bank == data.bank
-        and (p.motion_id == 14 or (p.motion_id == 13 and in_window(flags, "ActionFlag3", frame)))) then
+        and (p.motion_id == 14 or (p.motion_id == 13 and kit.in_window(flags, "ActionFlag3", frame)))) then
         return
     end
 
@@ -1352,7 +1128,7 @@ local function rules(p, dt)
             host.requested = true
 
             if boost.available("BOOST") then
-                switch_on(true)
+                kit.switch_on(true)
             end
         end
 
@@ -1366,7 +1142,7 @@ local function rules(p, dt)
 
     if name == "boost_action" then
         -- the stance drains stamina and goes to the Offset Slash at zero
-        armor(p)
+        kit.armor(p)
         local stamina = WP.stamina and WP.use_stamina and p.hunter:call(WP.stamina)
         if stamina then
             stamina:call(WP.use_stamina, STANCE_STAMINA)
@@ -1377,20 +1153,21 @@ local function rules(p, dt)
         end
 
         -- the stick steers the dash and turns the standing hunter
-        steer(p, STANCE_TURN * dt)
+        kit.steer(p, STANCE_TURN * dt)
 
         -- releasing the stick stops the dash for good
-        if (p.motion_id == 11 or (p.motion_id == 10 and in_window(flags, "ActionFlag1", frame))) and not core.stick(p) then
+        if (p.motion_id == 11 or (p.motion_id == 10 and kit.in_window(flags, "ActionFlag1", frame)))
+            and not core.stick(p) then
             apply(p, host, data.bank, 14)
         end
 
         stance_turn(p, host, flags, frame)
 
         -- from PHASE_2: Offset Slash when ATTACK_SP_B is released, or on ATTACK_01 in the cancel window
-        local open = in_window(cancel, "BOOST_ACTION_FINISH", frame) or in_window(cancel, "All", frame)
+        local open = kit.in_window(cancel, "BOOST_ACTION_FINISH", frame) or kit.in_window(cancel, "All", frame)
 
         -- holding the keyboard key counts as holding ATTACK_SP_B
-        if phase_reached(data.motions[p.motion_id], "PHASE_2", frame)
+        if kit.phase_reached(data.motions[p.motion_id], "PHASE_2", frame)
             and (not (core.keep(p, "KEEP_ATTACK_SP_B") or core.held("boost_action"))
             or (open and core.command(p, "ATTACK_01"))) then
             return wp03.start(p, "finish", p.motion_id)
@@ -1413,7 +1190,7 @@ local function rules(p, dt)
             return
         end
 
-        if in_window(cancel, "BOOST_RENZOKU_SLASH_FINISH", frame) and core.command(p, "DODGE") then
+        if kit.in_window(cancel, "BOOST_RENZOKU_SLASH_FINISH", frame) and core.command(p, "DODGE") then
             return finish_renzoku(p, p.motion_id == 20 and frame or 0)
         end
 
@@ -1422,15 +1199,15 @@ local function rules(p, dt)
             return
         end
 
-        if in_window(flags, "ActionFlag1", frame) then
+        if kit.in_window(flags, "ActionFlag1", frame) then
             -- for the root motion hook, which only needs the direction
-            wp03.rush = wp03.input_dir(p)
+            wp03.rush = kit.input_dir(p)
         end
 
         -- the attack buttons have to be pressed again every _RushInputTime to keep going
         local sp, at = core.keep(p, "KEEP_ATTACK_SP"), core.keep(p, "KEEP_ATTACK_00")
 
-        if not host.missed and key_at(m.motion_phase, frame) == "PHASE_2" then
+        if not host.missed and kit.key_at(m.motion_phase, frame) == "PHASE_2" then
             if (sp and not host.sp) or (at and not host.at) then
                 host.edges = host.edges + 1
             end
@@ -1467,7 +1244,7 @@ local function rules(p, dt)
     if name == "close_move" then
         -- The dash has armor and turns toward the offset monster. The motion's own track sets the distance, from
         -- the marked position in the action argument.
-        armor(p)
+        kit.armor(p)
 
         if WP.on_status and HYPER_ARMOR then
             p.hunter:call(WP.on_status, HYPER_ARMOR)
@@ -1476,7 +1253,7 @@ local function rules(p, dt)
         local at = dash_target(host)
         if at then
             if frame < DASH_SCALE_FROM then
-                mark(p, at, false)
+                kit.mark(p, at, false)
             end
 
             local way = at - core.position(p.hunter)
@@ -1492,12 +1269,13 @@ local function rules(p, dt)
                     host.facing_target = true
                 end
 
-                if host.facing_target and in_window(flags, "ActionFlag1", frame) and steer(p, INPUT_TURN * dt) then
+                if host.facing_target and kit.in_window(flags, "ActionFlag1", frame)
+                    and kit.steer(p, INPUT_TURN * dt) then
                     host.steered = true
                 end
 
                 if not host.steered then
-                    local speed = in_window(flags, "ActionFlag2", frame) and FAST_TURN or HOMING_TURN
+                    local speed = kit.in_window(flags, "ActionFlag2", frame) and FAST_TURN or HOMING_TURN
                     p.hunter:call(WP.turn, way, speed * dt, FRONT)
                 end
             end
@@ -1505,26 +1283,26 @@ local function rules(p, dt)
 
         -- ATTACK_SP or ATTACK_00, buffered from the pre-cancel window
         if (core.command(p, "ATTACK_SP") or core.command(p, "ATTACK_00"))
-            and (in_window(cancel, "Pre_CLOSE_SLASH", frame) or in_window(cancel, "CLOSE_SLASH", frame)) then
+            and (kit.in_window(cancel, "Pre_CLOSE_SLASH", frame) or kit.in_window(cancel, "CLOSE_SLASH", frame)) then
             host.slash = true
         end
 
-        if host.slash and in_window(cancel, "CLOSE_SLASH", frame) then
+        if host.slash and kit.in_window(cancel, "CLOSE_SLASH", frame) then
             return wp03.start(p, "close_slash")
         end
 
         return
     end
 
-    if name == "close_slash" and host.struck and in_window(flags, "ActionFlag1", frame) then
+    if name == "close_slash" and host.struck and kit.in_window(flags, "ActionFlag1", frame) then
         return wp03.start(p, "close_hit") -- the slash hit
     end
 
     if name == "finish" then
-        armor(p)
+        kit.armor(p)
 
         if host.charged then
-            core.guard("sequence filter", wp03.filter, p, VIA_CHARGE)
+            core.guard("sequence filter", kit.filter, p, VIA_CHARGE)
         end
     end
 
@@ -1550,7 +1328,7 @@ local function rules(p, dt)
         end
 
         local now = name == "renzoku_finish" and p.bank == data.bank and data.motions[p.motion_id]
-        if now and key_at(now.motion_phase, frame) == "PHASE_2" and WP.context and WP.camera_request and WP.camera_flag
+        if now and kit.key_at(now.motion_phase, frame) == "PHASE_2" and WP.context and WP.camera_request and WP.camera_flag
             and NO_LOCKON then
             -- no lock-on camera during the dash through the target and the slide back
             local request = p.hunter:call(WP.context):call(WP.camera_request)
@@ -1566,11 +1344,11 @@ local function rules(p, dt)
             local way = core.position(p.hunter) - host.from
             way.y = 0
 
-            if in_window(flags, "ActionFlag2", frame) and way:length() > 0.01 and WP.turn and FRONT then
+            if kit.in_window(flags, "ActionFlag2", frame) and way:length() > 0.01 and WP.turn and FRONT then
                 p.hunter:call(WP.turn, way:normalized(), FINISH_TURN_SPEED * dt, FRONT)
             end
 
-            if in_window(flags, "ActionFlag3", frame) and WP.object and WP.forward then
+            if kit.in_window(flags, "ActionFlag3", frame) and WP.object and WP.forward then
                 wp03.back = { rate = host.rate, axis = p.hunter:call(WP.object):call(WP.transform):call(WP.forward) }
             end
 
@@ -1602,7 +1380,8 @@ local function rules(p, dt)
 
         if name ~= "renzoku_finish" or p.motion_id == 22 then
             -- the motion speed is set every frame, with the Quick Sheathe rate during _ActionFlag1
-            local skill = in_window(flags, "ActionFlag1", frame) and WP.skill and WP.sheathe_rate and p.hunter:call(WP.skill)
+            local skill = kit.in_window(flags, "ActionFlag1", frame) and WP.skill and WP.sheathe_rate
+                and p.hunter:call(WP.skill)
             wp03.speed_now = skill and skill:call(WP.sheathe_rate) or 1.0
         end
 
@@ -1621,7 +1400,7 @@ local function rules(p, dt)
                 if window and frame <= window[2] then
                     wp03.slide = host.way
                 end
-            elseif in_window(flags, "AimTurn", frame) then
+            elseif kit.in_window(flags, "AimTurn", frame) then
                 wp03.slide = host.way
             end
         end
@@ -1629,11 +1408,11 @@ local function rules(p, dt)
 
     -- Double Slash: ATTACK_01 in Special Sheathe. The stance loop has no cancel keys, it keeps what the previous
     -- motion opened.
-    local stance = on_action(p, "cIaiWpOff") and p.bank == data.main_bank and p.motion_id == SHEATHE_LOOP
-    if (stance or in_window(cancel, "IAI_MOVE_WP_OFF_SLASH", frame)) and core.command(p, "ATTACK_01") then
+    local stance = parts.on_action(p, "cIaiWpOff") and p.bank == data.main_bank and p.motion_id == SHEATHE_LOOP
+    if (stance or kit.in_window(cancel, "IAI_MOVE_WP_OFF_SLASH", frame)) and core.command(p, "ATTACK_01") then
         local stamina = WP.stamina and p.hunter:call(WP.stamina)
         if not stamina or not WP.stamina_left or stamina:call(WP.stamina_left) >= DOUBLE_SLASH_STAMINA then
-            local way = wp03.steering(p) and wp03.input_dir(p)
+            local way = kit.steering(p) and kit.input_dir(p)
 
             if not wp03.start(p, "double_slash") then
                 return false
@@ -1664,29 +1443,13 @@ local function rules(p, dt)
         return true
     end
 
-    -- Sheathed, keyboard key: request the draw and remember the key for the draw's Boost Action window.
-    if not host and not p.drawn and p.category == 0 and SHEATHED_PLAIN[p.index] and core.pressed("boost_action") then
-        if boost.available("ACTION") and core.request_action(p.hunter, DRAW[1], DRAW[2]) then
-            wp03.draw_boost = os.clock() + 1.0
-        end
-
-        return
-    end
-
-    -- Boost Action from idle, moving and Focus Mode. The beta always allows it there, and the Focus Mode motions
-    -- are not in the exported tables.
-    if not host and not cancel and p.drawn and chord(p)
-        and on_action(p, "cIdle", "cMove", "cMoveStop", "cMoveTurn", "cAimIdle", "cAimWalk", "cAimWalkStop") then
-        if boost.available("ACTION") then
-            return wp03.start(p, "boost_action")
-        end
-
-        return
+    if parts.boost_idle(p, cancel) then
+        return wp03.start(p, "boost_action")
     end
 
     -- Spirit Charge while walking uses blend trees, which are not in the exported tables.
     -- ponytail: their Boost windows count as open once the charge is full, like in the standing loop.
-    if not cancel and not host and on_action(p, "cKijinChargeWalk", "cKijinChargeWalkStop") and WP.charge
+    if not cancel and not host and parts.on_action(p, "cKijinChargeWalk", "cKijinChargeWalkStop") and WP.charge
         and p.handling:call(WP.charge) == CHARGE_FULL then
         cancel, flags = WALK_CHARGE, WALK_CHARGE
     end
@@ -1695,49 +1458,28 @@ local function rules(p, dt)
         return
     end
 
-    -- Boost Action right after a draw. There is no cancel window, only the draw motion's _WpOnBoostAction track,
-    -- with ATTACK_00, ATTACK_SP_B and ATTACK_01 held.
-    local key = wp03.draw_boost ~= nil and os.clock() < wp03.draw_boost
-
-    if not host and in_window(flags, "Basic02_WpOnBoostAction", frame) and boost.available("ACTION")
-        and (key or (core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_SP_B") and core.keep(p, "KEEP_ATTACK_01"))) then
-        wp03.draw_boost = nil
+    if parts.boost_window(p, cancel, flags) then
         return wp03.start(p, "boost_action")
     end
 
-    -- Boost Action: buffered in the pre-cancel window, starts in the cancel window.
-    if chord(p) and (in_window(cancel, "Pre_BoostAction", frame) or in_window(cancel, "BoostAction", frame)) then
-        wp03.latched = true
-    elseif not in_window(cancel, "Pre_BoostAction", frame) and not in_window(cancel, "BoostAction", frame) then
-        wp03.latched = false
-    end
-
-    if wp03.latched and in_window(cancel, "BoostAction", frame) then
-        wp03.latched = false
-
-        if boost.available("ACTION") then
-            return wp03.start(p, "boost_action")
-        end
-    end
-
     -- BOOST_TRIGGER in a trigger window flashes the gauge if there is not enough
-    if in_window(flags, "Basic02_BoostTriggerTiming", frame) and trigger_input(p) then
+    if kit.in_window(flags, "Basic02_BoostTriggerTiming", frame) and parts.trigger_input(p) then
         boost.input("BOOST_TRIGGER")
     end
 
     -- Boost Trigger: a successful Foresight Slash or a full Spirit Charge can turn Boost on.
-    local charging = on_action(p, "cKijinCharge", "cKijinChargeWalk", "cKijinChargeWalkStop")
+    local charging = parts.on_action(p, "cKijinCharge", "cKijinChargeWalk", "cKijinChargeWalkStop")
     local earned = p.handling:get_field("IsMikiriSuccessed") == true
 
     if charging then
         earned = WP.charge ~= nil and p.handling:call(WP.charge) == CHARGE_FULL
     end
 
-    if in_window(flags, "Basic02_BoostTriggerTiming", frame) and not boost.active and earned
+    if kit.in_window(flags, "Basic02_BoostTriggerTiming", frame) and not boost.active and earned
         and boost.gauge >= boost.need() then
         wp03.window = true -- shows the sparkles, see bracer.cue
 
-        if trigger_input(p) and boost.gauge >= boost.cost("BOOST_TRIGGER") then
+        if parts.trigger_input(p) and boost.gauge >= boost.cost("BOOST_TRIGGER") then
             wp03.window = false -- no sparkles after the trigger
             boost.request("BOOST_TRIGGER")
             bracer.effect("PL_GAUNTLET_BOOST_TRIGGER")
@@ -1749,15 +1491,15 @@ local function rules(p, dt)
 
     -- Foresight Slash while boosted, after it succeeded: at red it changes to the short motion, at other levels the
     -- follow-through plays faster.
-    local foresight = not host and boost.active and on_action(p, "cMikiriSlash")
+    local foresight = not host and boost.active and parts.on_action(p, "cMikiriSlash")
         and p.handling:get_field("IsMikiriSuccessed") == true
     if foresight and p.bank == data.main_bank then
         if p.motion_id == MIKIRI_RED then
-            if in_window(flags, "ActionFlag1", frame) and data.motions[MIKIRI_SHORT] then
+            if kit.in_window(flags, "ActionFlag1", frame) and data.motions[MIKIRI_SHORT] then
                 play(p, data.bank, MIKIRI_SHORT)
             end
         else
-            if in_window(flags, "ActionFlag2", frame) then
+            if kit.in_window(flags, "ActionFlag2", frame) then
                 wp03.speed_now = MIKIRI_SPEED
             end
         end
@@ -1779,8 +1521,8 @@ local function rules(p, dt)
     -- ATTACK_SP_01 during the boosted Foresight Whirl Slash is buffered from the pre-cancel window on, and carries
     -- over to the Spirit Charge after the short motion
     local sp01 = core.command(p, "ATTACK_SP_01") or (core.keep(p, "KEEP_ATTACK_SP") and core.command(p, "ATTACK_01"))
-    local finish_open = in_window(cancel, "BOOST_ACTION_FINISH", frame)
-    if foresight and sp01 and (finish_open or in_window(cancel, "Pre_BOOST_ACTION_FINISH", frame)) then
+    local finish_open = kit.in_window(cancel, "BOOST_ACTION_FINISH", frame)
+    if foresight and sp01 and (finish_open or kit.in_window(cancel, "Pre_BOOST_ACTION_FINISH", frame)) then
         wp03.pre_finish = true
     elseif not foresight and not charging then
         wp03.pre_finish = false
@@ -1803,14 +1545,14 @@ local function rules(p, dt)
     end
 
     if red_short and not (finish_open and (sp01 or wp03.pre_finish)) then
-        if held >= need and in_window(cancel, "KIJIN_CHARGE", frame) then
+        if held >= need and kit.in_window(cancel, "KIJIN_CHARGE", frame) then
             local charge = data.actions.cKijinCharge
             if charge and core.request_action(p.hunter, charge[1], charge[2]) then
                 wp03.quick_charge = 30
             end
 
             return
-        elseif wp03.red_tap and in_window(cancel, "KIJIN_SLASH", frame) then
+        elseif wp03.red_tap and kit.in_window(cancel, "KIJIN_SLASH", frame) then
             wp03.red_tap = false
             local round = data.actions.cKijinSlashRound
             if round and WP.renki and ROUND and p.handling:call(WP.renki, ROUND) == true then
@@ -1826,7 +1568,7 @@ local function rules(p, dt)
     -- * from the boosted Foresight Whirl Slash: ATTACK_SP_01
     -- * from the charge after the short motion: the buffered input, immediately
     if not host and boost.active and ((charging and wp03.pre_finish) or (finish_open
-        and ((charging and (wp03.triggered or trigger_input(p) or sp01)) or (foresight and (sp01 or wp03.pre_finish))))) then
+        and ((charging and (wp03.triggered or parts.trigger_input(p) or sp01)) or (foresight and (sp01 or wp03.pre_finish))))) then
         wp03.triggered, wp03.pre_finish = false, false
 
         if wp03.start(p, "finish") then
@@ -1840,8 +1582,9 @@ local function rules(p, dt)
     -- multislash (hold: Spirit Charge, tap: Spirit Blade I)
     if name == "finish" and host.charged and not host.parried then
         local held, was, need = wp03.sp_hold or 0, wp03.sp_was or 0, wp03.press_time(p)
-        local to = (held >= need and in_window(cancel, "KIJIN_CHARGE", frame) and data.actions.cKijinCharge)
-            or (held == 0 and was > 0 and was < need and in_window(cancel, "KIJIN_SLASH", frame) and data.actions.cKijinSlash1)
+        local to = (held >= need and kit.in_window(cancel, "KIJIN_CHARGE", frame) and data.actions.cKijinCharge)
+            or (held == 0 and was > 0 and was < need and kit.in_window(cancel, "KIJIN_SLASH", frame)
+                and data.actions.cKijinSlash1)
         if to and core.request_action(p.hunter, to[1], to[2]) then
             return
         end
@@ -1850,7 +1593,8 @@ local function rules(p, dt)
     -- Peerless Multislash: ATTACK_SP. From Spinning Crimson Slash it needs Boost. Not after an Offset Slash with a
     -- clean offset, that one goes to the Follow-up Crescent Slash. The Spirit Charge version has to have offset
     -- something.
-    local pre, open = in_window(cancel, "Pre_BOOST_RENZOKU_SLASH", frame), in_window(cancel, "BOOST_RENZOKU_SLASH", frame)
+    local pre, open = kit.in_window(cancel, "Pre_BOOST_RENZOKU_SLASH", frame),
+        kit.in_window(cancel, "BOOST_RENZOKU_SLASH", frame)
     if (pre or open) and core.command(p, "ATTACK_SP") then
         wp03.multislash = true -- buffered until the cancel window
     elseif not pre and not open then
@@ -1859,7 +1603,7 @@ local function rules(p, dt)
 
     if open and wp03.multislash then
         local allowed = name == "close_slash" or name == "close_hit"
-            or (not host and boost.active and on_action(p, "cRedKijinSlashFinal"))
+            or (not host and boost.active and parts.on_action(p, "cRedKijinSlashFinal"))
 
         if name == "finish" then
             allowed = host.parried ~= PARRY_SUCCESS
@@ -1876,7 +1620,7 @@ local function rules(p, dt)
     end
 
     -- Follow-up Crescent Slash: starts by itself after a clean offset
-    if name == "finish" and host.parried == PARRY_SUCCESS and in_window(cancel, "CLOSE_MOVE", frame) then
+    if name == "finish" and host.parried == PARRY_SUCCESS and kit.in_window(cancel, "CLOSE_MOVE", frame) then
         local target = WP.parry_target and p.handling:call(WP.parry_target)
 
         if not wp03.start(p, "close_move") then
@@ -1885,155 +1629,15 @@ local function rules(p, dt)
 
         if target then
             wp03.host.target = target:add_ref()
-            core.guard("dash target", mark, p, core.position(target), true)
+            core.guard("dash target", kit.mark, p, core.position(target), true)
         end
 
         return true
     end
 
-    if in_window(cancel, "IAI_KIJIN_SLASH2", frame) and core.command(p, "ATTACK_SP")
-        and phase_now(data.motions[p.bank == data.bank and p.motion_id], frame) == "PHASE_2" then
+    if kit.in_window(cancel, "IAI_KIJIN_SLASH2", frame) and core.command(p, "ATTACK_SP")
+        and kit.phase_now(data.motions[p.bank == data.bank and p.motion_id], frame) == "PHASE_2" then
         return wp03.start(p, "iai_instant")
-    end
-end
-
--- Plays a motion on a hunter sub layer the way the game does (startLinkedMotion_HunterSubActionCore), but by motion
--- id. Set any other way, the motion stays frozen. NO_GROUP makes the blend customizer skip it, so it does not put a
--- group's motion back.
-local NO_GROUP = 0xFFFFFFFF
-local SUB_MOTION = core.enum("app.HunterDef.MINI_COMPONENT_AFTER_ACTION", "SUB_MOTION")
-
-local function sub_parts(p)
-    if not (WP.hunter_motion and WP.customizer) then
-        return nil
-    end
-
-    local ok, watcher = pcall(function() return p.hunter:get_field("_MiniComponents"):get_field("_SubMotion") end)
-    if not ok or not watcher then
-        return nil
-    end
-
-    return watcher, p.hunter:call(WP.hunter_motion), p.hunter:call(WP.customizer)
-end
-
-local function sub_layer(p, sub, add)
-    return p.motion:call(API.layer, sub + (add and 8 or 3)) -- same mapping as mcSubMotionWatcher.convertMotionLayerIndex
-end
-
--- Builds an ace.MOTION_SET_DETAIL from a motion's connect data. Without it the game cuts straight to the motion.
--- Layout: four Nullables (start frame, interpolation frames, mode, curve), each a flag with its value 4 bytes
--- later.
-local DETAIL = sdk.find_type_definition("ace.MOTION_SET_DETAIL")
-
-local function motion_detail(c, start)
-    local detail = ValueType.new(DETAIL)
-    detail:write_byte(0x0, 1)
-    detail:write_dword(0x4, string.unpack("<I4", string.pack("<f", start or c.start)))
-
-    for i, value in ipairs({ c.frames, c.mode, c.curve }) do
-        detail:write_byte(i * 8, 1)
-        detail:write_dword(i * 8 + 4, value)
-    end
-
-    return detail
-end
-
--- o: add (additive), moving (blend rate while moving), speed (how fast it gets there), forced (full blend from the
--- first frame), connect (connect data), start (start frame), observe (the game ends it when the base action
--- changes)
-local function sub_motion(p, sub, bank, motion, o)
-    if not (API.layer and WP.blend_mode and WP.blend_rate and WP.set_motion and WP.watch_layers and WP.watch_begin
-        and WP.watch_start and WP.custom_start and WP.activate and WP.rates_new and SUB_MOTION) then
-        return false
-    end
-
-    local watcher, supporter, customizer = sub_parts(p)
-    local layer = watcher and sub < watcher:call(WP.watch_layers) and sub_layer(p, sub, o.add)
-    if not layer or not supporter or not customizer then
-        return false
-    end
-
-    local mode, id = o.add and 1 or 0, bank << 12 | motion -- motion set id, same as ace.MotionUtil
-    local c = o.connect or {}
-
-    local made, info, custom = pcall(function()
-        local linked = sdk.create_managed_array("System.UInt32", 1):add_ref()
-        linked:write_dword(0x20, id) -- its only element
-        local info = sdk.create_instance("app.mcSubMotionWatcher.cRegisterInfo"):add_ref()
-
-        for field, value in pairs({ _MotionGroupSetID = NO_GROUP, _LinkMotionSetIDList = linked, _BaseBlendRate = 1.0,
-            _FadeOutFrame = c.fade_out or 0, _FadeInFrame = c.fade_in or 0, _ToEmptyFrame = c.to_empty or 10,
-            _OverwriteDir = -1 }) do
-            info:set_field(field, value)
-        end
-
-        local rates = sdk.create_instance("app.HUNTER_MOVING_BLEND_RATE"):add_ref()
-        rates:call(WP.rates_new, o.moving)
-        local custom = sdk.create_instance("app.cHunterSubMotionWatcherCustomizer.cRegisterInfo"):add_ref()
-
-        for field, value in pairs({ BlendRate = 1.0, BlendRateMoveSpeed = o.speed, MovingBlendRate = rates,
-            NormalMotionGroupSetID = NO_GROUP, ObserveActionChange = o.observe == true, BlendZeroStartWhenMotionEmpty = true,
-            UseForcedStartBlendRate = o.forced == true, OverwriteForcedStartBlendRate = 1.0, MotEndNotToEmpty = false,
-            OverwriteDir = -1, BlendMode = mode }) do
-            custom:set_field(field, value)
-        end
-
-        return info, custom
-    end)
-
-    if not made then
-        core.fail("sub motion", info)
-        return false
-    end
-
-    local started, err = pcall(function()
-        layer:call(WP.blend_mode, mode)
-        layer:call(WP.blend_rate, 1.0)
-        watcher:call(WP.watch_begin, sub, mode)
-
-        if c.frames and WP.set_motion_ex and DETAIL then
-            supporter:call(WP.set_motion_ex, id, motion_detail(c, o.start), sub + (o.add and 8 or 3))
-        else
-            supporter:call(WP.set_motion, id, sub + (o.add and 8 or 3))
-        end
-
-        p.hunter:call(WP.activate, SUB_MOTION)
-        watcher:call(WP.watch_start, sub, info)
-        customizer:call(WP.custom_start, sub, custom)
-    end)
-
-    if not started then -- a motion left there with nothing running it freezes that part of the body
-        core.fail("sub motion", err)
-        pcall(layer.call, layer, WP.blend_rate, 0.0)
-        return false
-    end
-
-    return true
-end
-
--- Runs three frames after sub_motion. Sets the motion directly if the layer did not take it.
-local function sub_ensure(p, sub, bank, motion, add)
-    local _, supporter = sub_parts(p)
-    local layer = supporter and sub_layer(p, sub, add)
-    if layer and not (layer:call(API.layer_bank) == bank and layer:call(API.layer_motion) == motion) then
-        supporter:call(WP.set_motion, bank << 12 | motion, sub + (add and 8 or 3))
-    end
-end
-
--- Ends a sub layer's motion early with a 10 frame blend to empty, if it is still that motion.
-local function sub_end(p, sub, bank, motion, add)
-    local watcher = WP.watch_finish and sub_parts(p)
-    local layer = watcher and sub_layer(p, sub, add)
-    if layer and layer:call(API.layer_bank) == bank and layer:call(API.layer_motion) == motion then
-        watcher:call(WP.watch_finish, sub)
-    end
-end
-
--- Scales a running sub layer (the customizer's external blend rate). The game resets it on the next start.
-local function sub_rate(p, sub, rate)
-    local _, _, customizer = sub_parts(p)
-    if customizer and WP.custom_external then
-        customizer:call(WP.custom_external, sub, rate)
     end
 end
 
@@ -2043,7 +1647,7 @@ end
 local function aim_turn_state(p, turning)
     local context = WP.context and p.hunter:call(WP.context)
     local arg = context and WP.action_arg and context:call(WP.action_arg)
-    local angle = angle_to(p, arg and WP.look_dir and arg:call(WP.look_dir))
+    local angle = kit.angle_to(p, arg and WP.look_dir and arg:call(WP.look_dir))
     if not angle then
         return nil
     end
@@ -2082,11 +1686,11 @@ local function aim_turn_window(p)
     local m, _, flags = tracks(p)
 
     if host.name == "double_slash" or host.name == "down_sheathe" then
-        return in_window(flags, "ActionFlag2", p.frame)
+        return kit.in_window(flags, "ActionFlag2", p.frame)
     end
 
     return host.name == "renzoku_finish" and p.motion_id == 22 and m ~= nil
-        and key_at(m.motion_phase, p.frame) == "PHASE_3"
+        and kit.key_at(m.motion_phase, p.frame) == "PHASE_3"
 end
 
 local function aim_turn(p)
@@ -2095,7 +1699,7 @@ local function aim_turn(p)
 
     if not aim_turn_window(p) then
         if stepping then
-            sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
+            kit.sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
         end
 
         wp03.turning = nil
@@ -2106,7 +1710,7 @@ local function aim_turn(p)
     if state == "L" or state == "R" then
         local motion = AIM_TURN_STEP[state]
 
-        sub_motion(p, 4, data.bank, motion, {
+        kit.sub_motion(p, 4, data.bank, motion, {
             moving = 1.0,
             speed = 1.0,
             observe = true,
@@ -2117,7 +1721,7 @@ local function aim_turn(p)
         stepping = true
     elseif state ~= "KEEP" then
         if stepping then
-            sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
+            kit.sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
         end
 
         wp03.turning = state
@@ -2129,262 +1733,12 @@ local function aim_turn(p)
     end
 end
 
--- Boost gestures with the weapon sheathed. The motion plays on the left arm, head and right arm as masked copies,
--- plus an additive one for body and legs, each on its own sub layer. It fades out while moving
--- (_OverwriteMovingBlendRate).
-local function sheathed(p, name, requested)
-    local set = data.sheathed and data.sheathed[name]
-    if not set then
-        return false
-    end
-
-    for i, part in ipairs(set.layers) do
-        local ok = sub_motion(p, i - 1, data.sheathed.bank, part.motion,
-            { add = part.add, moving = 1.0, speed = 1.0, forced = true, connect = part.connect })
-        if not ok and i == 1 then
-            return false
-        end
-    end
-
-    wp03.sheathed = { name = name, set = set, bank = data.sheathed.bank, frame = 0, time = 0, rate = 1.0, ticks = 0,
-        requested = requested, sounded = set.sound == nil }
-    return true
-end
-
-local function update_sheathed(p, dt)
-    local s = wp03.sheathed
-    if not s then
-        return
-    end
-
-    local set = s.set
-    s.time, s.ticks = s.time + dt, s.ticks + 1
-    s.frame = math.min(s.frame + dt * 60, set.frames)
-    if s.name == "boost_on" and not s.requested and set.trigger and s.frame >= set.trigger then
-        s.requested = true -- _ActionTrg1 turns Boost on
-
-        if boost.available("BOOST") then
-            switch_on(true)
-        end
-    end
-
-    if not s.sounded and s.frame >= set.sound[1] then
-        s.sounded = true -- from the motion's sound track
-        sound.trigger(p.hunter, set.sound[2])
-    end
-
-    if s.ticks == 3 then
-        for i, part in ipairs(set.layers) do
-            sub_ensure(p, i - 1, s.bank, part.motion, part.add)
-        end
-    end
-
-    if set.fade and s.frame > set.fade[1] and core.stick(p) then
-        s.rate = math.min(s.rate, math.max(0, (set.fade[2] - s.frame) / (set.fade[2] - set.fade[1])))
-    end
-
-    if p.drawn or s.rate <= 0 or s.frame >= set.frames - 1 or not (p.category == 0 and SHEATHED_PLAIN[p.index]) then
-        wp03.sheathed = nil
-
-        for i, part in ipairs(set.layers) do
-            sub_end(p, i - 1, s.bank, part.motion, part.add)
-        end
-
-        -- Boost still turns on if the gesture is cut short before its trigger frame
-        if s.name == "boost_on" and not s.requested and boost.available("BOOST") then
-            switch_on()
-        end
-    elseif s.rate < 1 then
-        for i in ipairs(set.layers) do
-            sub_rate(p, i - 1, s.rate)
-        end
-    end
-end
-
-local function aiming(p) -- Focus Mode
-    return WP.is_aim ~= nil and WP.context ~= nil and p.hunter:call(WP.context):call(WP.is_aim) == true
-end
-
--- Boost gestures with the weapon drawn. The upper body motion is on sub layer 0. The full body one (the motion
--- before it) is on sub layer 1 and only shows while standing. `from` is the frame to continue from after the
--- standing version.
-local function gesture(p, name, from, requested)
-    local upper = UPPER[name]
-    local m = data.motions[upper]
-    if not m then
-        return false
-    end
-
-    if on_action(p, "cWpMoveOff") then -- the dash button started a sheathe, the gesture replaces it
-        local move = data.actions.cMove
-        if move then
-            core.request_action(p.hunter, move[1], move[2])
-        end
-    end
-
-    local connect = data.sub_connect or {}
-
-    if not sub_motion(p, 0, data.bank, upper,
-        { moving = 1.0, speed = 1.0, forced = true, connect = connect[upper], start = from }) then
-        return false
-    end
-
-    sub_motion(p, 1, data.bank, upper - 1, { moving = 0.0, speed = 2.0, connect = connect[upper - 1], start = from })
-    local cue = GESTURE_SOUND[name]
-
-    wp03.gesture = { name = name, motion = upper, frame = from or 0, time = 0, rate = 1.0, ticks = 0,
-        requested = requested, sounded = cue == nil or (from ~= nil and from >= cue[1]) }
-    return true
-end
-
-wp03.gesture_on = gesture
-
-local function gesture_off(p, g)
-    wp03.gesture = nil
-    sub_end(p, 0, data.bank, g.motion)
-    sub_end(p, 1, data.bank, g.motion - 1)
-end
-
-local function update_gesture(p, dt)
-    local g = wp03.gesture
-    if not g then
-        return
-    end
-
-    local m = data.motions[g.motion]
-    g.time, g.ticks = g.time + dt, g.ticks + 1
-    g.frame = math.min(g.frame + dt * 60, m.frames)
-    local frame = g.frame
-    wp03.no_sheathe = os.clock() + 0.1
-
-    if not g.sounded and frame >= GESTURE_SOUND[g.name][1] then
-        g.sounded = true -- from the motion's sound track
-        sound.trigger(p.hunter, GESTURE_SOUND[g.name][2])
-    end
-
-    if g.ticks == 3 then
-        sub_ensure(p, 0, data.bank, g.motion)
-        sub_ensure(p, 1, data.bank, g.motion - 1)
-    end
-
-    if g.name == "boost_on" and not g.requested and m.trigger and frame >= m.trigger.ActionTrg1[1] then
-        g.requested = true -- _ActionTrg1 turns Boost on
-
-        if boost.available("BOOST") then
-            switch_on(true)
-        end
-    end
-
-    -- The hunter stopped, so continue as the standing version from the same frame. Not in Focus Mode, where the
-    -- base action stays in the aiming stance.
-    if not wp03.host and p.drawn and MOVES[g.name] and frame < m.frames - 20 and on_action(p, "cIdle", "cIdleTurn") then
-        gesture_off(p, g)
-
-        if wp03.start(p, g.name) then
-            wp03.host.requested, wp03.host.resume, wp03.host.sounded = g.requested, frame, g.sounded
-        elseif g.name == "boost_on" and not g.requested and boost.available("BOOST") then
-            switch_on()
-        end
-
-        return
-    end
-
-    -- a moving hunter drops the gesture from GESTURE_FADE on
-    if frame >= GESTURE_FADE and on_action(p, "cMove", "cMoveTurn", "cAimWalk") then
-        g.rate = math.max(0, g.rate - 2.0 * dt)
-        sub_rate(p, 0, g.rate)
-    end
-
-    -- in Focus Mode the beta goes to cAimStart once the motion is in PHASE_1
-    local aim = aiming(p)
-
-    local plain = on_action(p, "cIdle", "cIdleTurn", "cMove", "cMoveStop", "cMoveTurn", "cWpMoveOff", "cAimIdle",
-        "cAimWalk", "cAimWalkStop")
-    local over = not p.drawn or wp03.host ~= nil or g.rate <= 0 or frame >= m.frames - 1
-        or (aim and phase_now(m, frame) == "PHASE_1") or not plain
-    if over then
-        gesture_off(p, g)
-
-        -- Boost still turns on if the gesture is cut short before its trigger frame
-        if g.name == "boost_on" and not g.requested and boost.available("BOOST") then
-            switch_on()
-        end
-
-        -- aiming is a sub action too, so request it again
-        if aim and plain and p.drawn and not wp03.host then
-            core.request_sub(p.hunter, "app.WpCommonSubAction.SetID", "AIM_START")
-        end
-    end
-end
-
--- Boost on (BOOST_ONOFF_TRIGGER in the beta).
-local function boost_on(p)
-    if not core.pressed("boost_toggle") then
-        return
-    end
-
-    wp03.no_sheathe = os.clock() + 0.3 -- one of the two buttons is dash, which would sheathe
-    local _, _, flags = tracks(p)
-    if in_window(flags, "Basic02_BoostOnDisableInAction", p.frame) then
-        return
-    end
-
-    boost.input("BOOST")
-
-    -- The dash button usually comes in first and starts a sheathe. The beta cancels that into the gesture.
-    if not p.drawn and p.category == 0 and SHEATHED_PLAIN[p.index] then -- sheathed, standing or moving
-        if wp03.sheathed then
-            return
-        end
-
-        if boost.available("BOOST") and not sheathed(p, "boost_on") then
-            switch_on()
-        end
-
-        return
-    end
-
-    local free = not wp03.host and not wp03.gesture and p.drawn
-    local standing = free and on_action(p, "cIdle", "cIdleTurn", "cWpOff", "cWpDodgeOff")
-
-    -- Focus Mode counts as moving: the base action returns to the aiming stance and the sub layers keep the gesture
-    local moving = free and on_action(p, "cMove", "cMoveStop", "cMoveTurn", "cWpMoveOff", "cAimIdle", "cAimWalk",
-        "cAimWalkStop")
-
-    if boost.available("BOOST") then
-        if standing and wp03.start(p, "boost_on") then
-            return
-        end
-
-        if moving and gesture(p, "boost_on") then
-            return
-        end
-
-        switch_on()
-    elseif not boost.active then -- not available and not boosted: the failed gesture
-        if standing then
-            wp03.start(p, "boost_failed")
-        elseif moving then
-            gesture(p, "boost_failed")
-        end
-    end
-end
-
 function wp03.update(p, dt)
-    if p.weapon ~= TACHI then
-        if wp03.host then
-            wp03.stop()
-        end
-
-        core.guard("hit groups", share_hits, p)
-        return
-    end
-
-    if not on_action(p, "cMikiriSlash", "cKijinCharge", "cKijinChargeWalk", "cKijinChargeWalkStop") then
+    if not parts.on_action(p, "cMikiriSlash", "cKijinCharge", "cKijinChargeWalk", "cKijinChargeWalkStop") then
         wp03.triggered = false
     end
 
-    if not on_action(p, "cMikiriSlash") then
+    if not parts.on_action(p, "cMikiriSlash") then
         wp03.red_press, wp03.red_tap = false, false
     end
 
@@ -2407,7 +1761,7 @@ function wp03.update(p, dt)
         end
     end
 
-    if not wp03.host and p.drawn and p.bank ~= data.bank and on_action(p, "cIdle", "cAimIdle") then
+    if not wp03.host and p.drawn and p.bank ~= data.bank and parts.on_action(p, "cIdle", "cAimIdle") then
         wp03.rest[p.category * 1000 + p.index] = { p.bank, p.motion_id }
     end
 
@@ -2426,7 +1780,7 @@ function wp03.update(p, dt)
     if wp03.owed then -- the multislash's carrier ended before the finisher was requested
         wp03.owed = wp03.owed > 1 and wp03.owed - 1 or nil
 
-        if not wp03.host and on_action(p, "cIdle", "cMove") and wp03.start(p, "renzoku_finish") then
+        if not wp03.host and parts.on_action(p, "cIdle", "cMove") and wp03.start(p, "renzoku_finish") then
             wp03.owed = nil
         end
     end
@@ -2439,7 +1793,7 @@ function wp03.update(p, dt)
     if loop then -- full Spirit Charge after the short Foresight: its loop, after the link motion
         loop.tries = loop.tries - 1
 
-        if on_action(p, "cKijinCharge") then
+        if parts.on_action(p, "cKijinCharge") then
             local bank, id = loop.motion >> 12, loop.motion & 0xFFF
             local link = link_for(data.bank, MIKIRI_SHORT, bank, id)
             if not ((p.bank == bank and p.motion_id == id) or (link and p.bank == data.bank and p.motion_id == link[3])) then
@@ -2461,8 +1815,8 @@ function wp03.update(p, dt)
 
     wp03.last = { p.bank, p.motion_id }
     update_link(p)
-    core.guard("gesture", update_gesture, p, dt)
-    core.guard("sheathed gesture", update_sheathed, p, dt)
+    core.guard("gesture", parts.update_gesture, p, dt)
+    core.guard("sheathed gesture", parts.update_sheathed, p, dt)
     local entry = tracks(p)
     wp03.sp_was = wp03.sp_hold or 0
     wp03.sp_hold = core.keep(p, "KEEP_ATTACK_SP") and wp03.sp_was + dt or 0
@@ -2474,51 +1828,18 @@ function wp03.update(p, dt)
     -- tracks that need Boost, on motions both games have (Crimson Slash II and III)
     local boosted = boost.active and p.bank == data.main_bank and data.boosted[p.motion_id] or nil
     if boosted and boosted.when == "foresight"
-        and not (on_action(p, "cMikiriSlash") and p.handling:get_field("IsMikiriSuccessed") == true) then
+        and not (parts.on_action(p, "cMikiriSlash") and p.handling:get_field("IsMikiriSuccessed") == true) then
         boosted = nil
     end
 
     bracer.tracks(p, (p.bank == data.bank and entry) or boosted or nil,
         wp03.host and wp03.host.charged and VIA_FILTERS or nil)
-    -- Sounds of the weapon effects in the motion's tracks. Only the hunter's sound container has them, so they have
-    -- to be played from here.
-    local sounds = p.bank == data.bank and entry and entry.effect_sounds or nil
-    local from = (sounds and sounds == wp03.heard and p.frame >= wp03.heard_at - 10) and wp03.heard_at or -1
 
-    -- motion sequence filters these effects depend on
-    local filters = {
+    -- the motion sequence filters the effects depend on
+    parts.effect_sounds(p, p.bank == data.bank and entry and entry.effect_sounds or nil, {
         [VIA_CHARGE] = wp03.host ~= nil and wp03.host.charged == true,
         [BURST_FILTER[1]] = next(records) ~= nil,
-    }
-
-    local humming -- the looping effect on this frame
-
-    for _, s in ipairs(sounds or {}) do
-        if (s.when == nil or filters[s.when]) and not (s.unless ~= nil and filters[s.unless]) then
-            if s.stop then
-                if p.frame >= s.frame and (s.to == nil or p.frame <= s.to) then
-                    humming = s
-                end
-            elseif s.frame > from and s.frame <= p.frame then
-                sound.trigger(p.hunter, s.trigger)
-            end
-        end
-    end
-
-    -- An effect with a stop sound loops. It keeps playing across motions while the effect is there, then gets its
-    -- stop.
-    local looping = wp03.looping
-    if looping and not (humming and humming.trigger == looping.trigger) then
-        sound.trigger(p.hunter, looping.stop)
-        looping = nil
-    end
-
-    if humming and not looping then
-        sound.trigger(p.hunter, humming.trigger)
-    end
-
-    wp03.looping = humming
-    wp03.heard, wp03.heard_at = sounds, math.max(p.frame, from)
+    })
 
     for _, span in ipairs(entry and entry.timer_rate or {}) do
         if p.frame >= span[1] and p.frame <= span[2] then
@@ -2530,40 +1851,12 @@ function wp03.update(p, dt)
         boost.keep = true
     end
 
-    local held = core.keep(p, "KEEP_ATTACK_SP_B") or core.keep(p, "KEEP_ATTACK_SP_SP_B")
-    wp03.trigger_edge, wp03.trigger_held = held and not wp03.trigger_held, held
-    -- from both buttons down until both are released, plus a moment (see camera_commands)
-    local pad = core.cfg.pad_boost_toggle or 0
-    local down = (core.buttons or 0) & pad
-    if pad ~= 0 and (down == pad or (wp03.chord and down ~= 0)) then
-        wp03.chord = os.clock() + 0.3
-    end
-
-    if wp03.chord and os.clock() > wp03.chord then
-        wp03.chord = nil
-    end
-
-    boost_on(p)
-
-    -- When Boost runs out in a plain stance with the weapon drawn, the hunter plays the Boost off gesture. It is a
-    -- sub action, so it interrupts nothing. The beta skips it in Focus Mode.
-    if wp03.boosted and not boost.active and not p.halt and not wp03.host and not wp03.gesture and p.drawn
-        and not aiming(p) and on_action(p, "cIdle", "cIdleTurn", "cMove", "cMoveStop", "cMoveTurn") then
-        gesture(p, "boost_off")
-    elseif wp03.boosted and not boost.active and not p.halt and not wp03.sheathed and not p.drawn
-        and p.category == 0 and SHEATHED_PLAIN[p.index] then
-        sheathed(p, "boost_off")
-    end
-
-    wp03.boosted = boost.active
+    parts.inputs(p)
+    parts.boost_on(p)
+    parts.boost_over(p)
     wp03.rush, wp03.slide, wp03.back = nil, nil, nil
-    wp03.window, wp03.speed_now = false, boosted and boosted.speed and wp03.speed_at(boosted.speed, p.frame) or nil
-    local asked = chord(p) -- the gauge flashes if there is not enough for it
-    if asked and not wp03.asked then
-        boost.input("ACTION")
-    end
-
-    wp03.asked = asked
+    wp03.window, wp03.speed_now = false, boosted and boosted.speed and kit.speed_at(boosted.speed, p.frame) or nil
+    parts.ask(p)
     rules(p, dt)
     aim_turn(p)
 
@@ -2576,6 +1869,16 @@ function wp03.update(p, dt)
     bracer.cue(wp03.window, p.hunter)
     core.guard("hit groups", share_hits, p)
     update_burst(p, dt)
+end
+
+-- Another weapon is in hand now.
+function wp03.leave()
+    wp03.host, wp03.gesture, wp03.sheathed, wp03.link, wp03.ready = nil, nil, nil, nil, false
+
+    if sharing then
+        pcall(sharing.call, sharing, BURST.own_groups)
+        sharing = nil
+    end
 end
 
 -- A successful Offset Slash raises the spirit level. The beta does it in onParrySuccess for HIT and SUCCESS, and in
@@ -2690,37 +1993,16 @@ local function quiet_sub_start(args)
     sdk.set_native_field(args[3], DETAIL, "<BlendZeroStartWhenMotionEmpty>k__BackingField", true)
 end
 
--- The base game's sub action adds that filter on enter and on every update, so remove it again here. Filter words
--- are indexed [layer, page], the bit is the filter number.
+-- The base game's sub action adds that filter on enter and on every update, so remove it again here.
 local start_filter
 
 local function drop_charge_start(p)
     if start_filter == nil then
-        start_filter = false
-        local owner = sdk.find_type_definition("app.Wp03_MotSeqFilter")
-        local field = owner and owner:get_field("KijinChargeStart")
-        local id = field and field:get_data(nil)
-        if id then
-            start_filter = { page = id:get_field("PageNo"), bit = 1 << id:get_field("FilterNo") }
-        end
+        start_filter = kit.find_filter("app.Wp03_MotSeqFilter", "KijinChargeStart") or false
     end
 
-    local manager = start_filter and p.hunter:get_field("_MotionSequenceFilterManager")
-    local words = manager and manager:get_field("_Filters")
-    if not words then
-        return
-    end
-
-    local at = 0x20 + 4 * start_filter.page
-    local now = words:read_dword(at)
-    if now & start_filter.bit == 0 then
-        return
-    end
-
-    words:write_dword(at, now & ~start_filter.bit)
-
-    if WP.apply_filter and manager:get_field("_IsAfterApply") == true then
-        manager:call(WP.apply_filter, 0)
+    if start_filter then
+        kit.drop_filter(p, start_filter.page, start_filter.number)
     end
 end
 
@@ -2739,7 +2021,7 @@ local function guide_now(p, category, index)
         -- Special Sheathe offers the Instant only during PHASE_2 of the move before it. Right after a start the
         -- snapshot still has the previous motion, so check that it is this move's.
         local phase = not host.stale and host.bank == data.bank and p.bank == data.bank and p.motion_id == host.motion
-            and phase_now(data.motions[p.motion_id], p.frame)
+            and kit.phase_now(data.motions[p.motion_id], p.frame)
         local state
 
         if host.applied and (host.bank ~= data.bank or phase == "PHASE_3") then
@@ -2910,11 +2192,11 @@ local function refuse(args, field)
 
         if not host then
             -- boosted red Foresight Whirl Slash: no ATTACK_SP to the Roundslash
-            if class == "cKijinSlashRound" and wp03.red_short and on_action(p, "cMikiriSlash") then
+            if class == "cKijinSlashRound" and wp03.red_short and parts.on_action(p, "cMikiriSlash") then
                 return "refuse"
             end
 
-            local third = (class == "cKijinSlash1" or class == "cKijinSlash1NoCombo") and on_action(p, "cSlash3")
+            local third = (class == "cKijinSlash1" or class == "cKijinSlash1NoCombo") and parts.on_action(p, "cSlash3")
             return third and WP.aura and p.handling:call(WP.aura) == RED and "round" or nil
         end
 
@@ -2961,88 +2243,7 @@ local function refuse(args, field)
     return sdk.PreHookResult.SKIP_ORIGINAL
 end
 
--- The dash button is half of the Boost on chord and sheathes the weapon. The beta has WEAPON_MOVE_OFF_DISABLE for
--- that. The base game does not, so the sheathe is refused here.
-local turned_down = false
-
-local function keep_drawn(args)
-    if not wp03.no_sheathe or os.clock() > wp03.no_sheathe then
-        return
-    end
-
-    local p = core.player
-    if not p or sdk.to_managed_object(args[2]):get_address() ~= p.hunter:get_address() then
-        return
-    end
-
-    local ok, sheathe = pcall(function()
-        if sdk.get_native_field(args[4], ACTION_ID, "_Category") ~= 1 then
-            return false
-        end
-
-        local index = sdk.get_native_field(args[4], ACTION_ID, "_Index")
-
-        for class in SHEATHES:gmatch("%S+") do
-            local id = data.actions[class]
-            if id and id[2] == index then
-                return true
-            end
-        end
-
-        return false
-    end)
-
-    if ok and sheathe then
-        turned_down = true
-        return sdk.PreHookResult.SKIP_ORIGINAL
-    end
-end
-
--- The camera button (R3 by default) is the other half of the chord. Before cPlayerCameraCommandOperator updates:
--- * during the chord the camera gets nothing from the button, and a pending reset is dropped
--- * without the other button, the lock-on toggle waits CHORD_WAIT, then goes through
-local held_toggle, toggle_was
-
-local function camera_commands(args)
-    local p = core.player
-    local pad = core.cfg.pad_boost_toggle or 0
-    if not p or p.weapon ~= TACHI or pad == 0 then
-        return
-    end
-
-    local operator = sdk.to_managed_object(args[2])
-    local now = os.clock()
-    local toggle = operator:get_field("_CommandTarget") == true
-
-    if (core.buttons or 0) & pad == pad or wp03.chord then
-        for _, field in ipairs({ "_CommandTarget", "_CommandReset", "_PushResetKey", "_IsReseted" }) do
-            operator:set_field(field, false)
-        end
-
-        held_toggle = nil
-    elseif toggle and not toggle_was then
-        held_toggle = now + CHORD_WAIT
-        operator:set_field("_CommandTarget", false)
-    elseif held_toggle and now >= held_toggle then
-        held_toggle = nil
-        operator:set_field("_CommandTarget", true)
-    end
-
-    toggle_was = toggle
-end
-
 function wp03.install()
-    if API.request and ACTION_ID then
-        sdk.hook(sdk.find_type_definition("app.HunterCharacter"):get_method(API.request), keep_drawn, function(retval)
-            if turned_down then
-                turned_down = false
-                return sdk.to_ptr(0)
-            end
-
-            return retval
-        end)
-    end
-
     if WP.root_delta and VEC3 then
         sdk.hook(sdk.find_type_definition("app.HunterCharacter"):get_method(WP.root_delta), function(args)
             if wp03.rush or wp03.slide or wp03.back then
@@ -3229,11 +2430,6 @@ function wp03.install()
                 end)
             end
         end
-    end
-
-    local operator = sdk.find_type_definition("app.cPlayerCameraCommandOperator")
-    if operator and WP.camera_commands then
-        sdk.hook(operator:get_method(WP.camera_commands), function(args) core.guard("camera commands", camera_commands, args) end)
     end
 end
 

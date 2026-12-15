@@ -74,13 +74,7 @@ local LISTS = {
         "soundlib.SoundTriggerInfoListData", 2101543221 },
     { ROOT .. "11_TriggerInfoList/2_00_00/GUI/GUICmn_2_00_00_TriggerInfoListData.user",
         "soundlib.SoundTriggerInfoListData", gauge },
-    { ROOT .. "11_TriggerInfoList/2_00_00/Weapon/HunterWp03_Effect_2_00_00_TriggerInfoListData.user",
-        "soundlib.SoundTriggerInfoListData", 1113993379 },
 }
-
--- The Long Sword effect bank has no wave data. Its sounds are silent without this second bank.
-local MEDIA = { ROOT .. "12_Bank/2_00_00/Weapon/Wp03/Wp03_2_00_00_m_BankListData.user", "soundlib.SoundBankListData",
-    "Wp03_Cmn_2_00_00_m" }
 
 local function has_bank(container, name)
     local list = container:call(API.banks)
@@ -111,7 +105,9 @@ local function known(container, wanted)
     return found
 end
 
-function sound.update(p)
+-- `weapon` is the weapon's own list, { file, trigger }, and the bank list with its wave data, { media, bank }. The
+-- weapons' effect banks hold events only, they are silent without the second bank.
+function sound.update(p, weapon)
     for id, t in pairs(timed) do
         if os.clock() >= t.ends then
             timed[id] = nil
@@ -119,11 +115,11 @@ function sound.update(p)
         end
     end
 
-    if not core.warmed() or core.same(sound.checked, p.hunter) then
+    if not core.warmed() or (core.same(sound.checked, p.hunter) and sound.weapon == weapon) then
         return
     end
 
-    sound.checked = p.hunter
+    sound.checked, sound.weapon = p.hunter, weapon
 
     if not API.component or not API.lists or not API.triggers or not API.id or not API.load then
         return
@@ -134,9 +130,13 @@ function sound.update(p)
         return
     end
 
-    local wanted = {}
+    local wanted, lists = {}, { { ROOT .. weapon.file, "soundlib.SoundTriggerInfoListData", weapon.trigger } }
 
     for _, list in ipairs(LISTS) do
+        lists[#lists + 1] = list
+    end
+
+    for _, list in ipairs(lists) do
         if list[3] then
             wanted[list[3]] = true
         end
@@ -144,7 +144,7 @@ function sound.update(p)
 
     local found = known(container, wanted)
 
-    for _, list in ipairs(LISTS) do
+    for _, list in ipairs(lists) do
         if list[3] and not found[list[3]] then
             local data = sdk.create_userdata(list[2], list[1])
             if data then
@@ -153,8 +153,8 @@ function sound.update(p)
         end
     end
 
-    if API.banks and API.bank_path and not has_bank(container, MEDIA[3]) then
-        local data = sdk.create_userdata(MEDIA[2], MEDIA[1])
+    if API.banks and API.bank_path and not has_bank(container, weapon.bank) then
+        local data = sdk.create_userdata("soundlib.SoundBankListData", ROOT .. weapon.media)
         if data then
             container:call(API.load, data:add_ref())
         end

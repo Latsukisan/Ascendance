@@ -18,6 +18,9 @@ local boost = {
     refused = -1, decided = -1, -- while one of these runs, a refused input does not flash the gauge
     -- set by the weapon module every frame, cleared after each update
     keep = false, -- the current action keeps Boost on
+    held = false, -- the same with a priority, see boost.hold
+    broken = false,
+    priority = -1,
     motion_rate = 1, -- how fast the current motion drains the timer
     events = {}, -- { kind, gauge, timer } for the HUD, which clears the list
 }
@@ -30,21 +33,11 @@ local STATUS = core.api {
 
 local HYPER_ARMOR = core.enum("app.HunterDef.STATUS_FLAG", "HYPER_ARMOR")
 
-local VIBRATION = core.api {
-    request = { "app.AppPadVibrationManager",
-        "requestVibration(System.Guid, via.GameObject, ace.cJointHash, System.Nullable`1<via.vec3>, System.Boolean)" },
-}
-
 -- Guid of app.PlCommonPadVibration.BOOST_ON
 local BOOST_ON = { 0x0afb6ffc, 0xa45b, 0x4fc8, 0x82, 0xd4, 0x75, 0x40, 0x18, 0x33, 0x47, 0x7e }
 
 -- Pad rumble for Boost on.
 local function vibrate()
-    local manager = sdk.get_managed_singleton("app.AppPadVibrationManager")
-    if not manager or not VIBRATION.request then
-        return
-    end
-
     local guid = ValueType.new(sdk.find_type_definition("System.Guid"))
     guid:set_field("mData1", BOOST_ON[1])
     guid:set_field("mData2", BOOST_ON[2])
@@ -57,8 +50,7 @@ local function vibrate()
     guid:set_field("mData4_5", BOOST_ON[9])
     guid:set_field("mData4_6", BOOST_ON[10])
     guid:set_field("mData4_7", BOOST_ON[11])
-    local nowhere = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.vec3>"))
-    manager:call(VIBRATION.request, guid, nil, nil, nowhere, false)
+    core.vibrate(guid)
 end
 
 local function level()
@@ -81,6 +73,11 @@ function boost.setup(rules)
     boost.timer, boost.limit, boost.enabled, boost.timeout = 0, 0, false, false
     boost.add_count, boost.interval, boost.armor, boost.angry = 0, -1, -1, false
     boost.refused, boost.decided = -1, -1
+end
+
+-- Switches to another weapon's rules. Gauge and timer carry over.
+function boost.use(rules)
+    boost.rules = rules
 end
 
 -- Resets the gauge to its initial value and ends Boost. The beta does this after a scene load and when entering or
@@ -110,10 +107,26 @@ local function set_condition(value)
     boost.condition, boost.active = value, value ~= OFF
 end
 
+-- The current action keeps Boost on. Call it every frame. A lower priority than the last one breaks the hold, so Boost
+-- outlives its timer only along a combo whose priorities rise.
+function boost.hold(priority)
+    boost.held = true
+
+    if boost.priority > priority then
+        boost.broken = true
+    else
+        boost.priority = priority
+    end
+end
+
+local function kept()
+    return boost.keep or (boost.held and not boost.broken)
+end
+
 -- Boost ends when its timer runs out, unless the current action keeps it on.
 local function expire()
     if boost.condition ~= OFF and (boost.timeout or not boost.enabled) then
-        set_condition(boost.keep and ON_EMPTY or OFF)
+        set_condition(kept() and ON_EMPTY or OFF)
     end
 end
 
@@ -231,7 +244,8 @@ function boost.request(usage, quiet)
     if not boosting then
         emit("on")
 
-        if not quiet and (usage == "BOOST" or usage == "BOOST_TRIGGER") then
+        if not quiet and (usage == "BOOST" or usage == "BOOST_TRIGGER" or usage == "GUARD"
+            or usage == "GUARD_BLOCK_BOOST") then
             core.guard("boost vibration", vibrate)
         end
     end
@@ -479,7 +493,7 @@ function boost.update(dt, p)
             end
         end
 
-        if boost.condition == ON_EMPTY and not boost.keep then
+        if boost.condition == ON_EMPTY and not kept() then
             set_condition(boost.gauge <= 0 and OFF or ON)
         end
     end
@@ -500,7 +514,11 @@ function boost.update(dt, p)
         boost.decided = boost.decided - dt
     end
 
-    boost.keep, boost.motion_rate = false, 1
+    if not kept() then
+        boost.priority = -1
+    end
+
+    boost.keep, boost.held, boost.broken, boost.motion_rate = false, false, false, 1
 end
 
 return boost

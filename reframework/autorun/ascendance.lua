@@ -7,9 +7,10 @@ local fx = require("ascendance.fx")
 local sound = require("ascendance.sound")
 local guide = require("ascendance.guide")
 local combo = require("ascendance.combo")
+local kit = require("ascendance.kit")
 local loading = require("ascendance.loading")
-local weapons = { require("ascendance.wp03") }
-local data = require("ascendance.data.wp03")
+local wp03 = require("ascendance.wp03")
+local weapons = { wp03 }
 local common = require("ascendance.data.common")
 
 local function weapon_of(p)
@@ -21,8 +22,10 @@ local function weapon_of(p)
 end
 
 core.load_config()
-boost.setup(data.boost)
+boost.setup(weapons[1].rules) -- gauge levels and shared rules are the same for every weapon
 core.guard("install", boost.install, function(p) return weapon_of(p) ~= nil end)
+
+core.guard("install", kit.install)
 
 for _, weapon in ipairs(weapons) do
     core.guard("install", weapon.install)
@@ -51,12 +54,10 @@ local function preload()
         effects[e.path] = true
     end
 
-    if data.burst then
-        effects[data.burst.effect] = true
-    end
-
-    if data.burst and data.burst.instant then
-        effects[data.burst.instant.path] = true
+    for _, weapon in ipairs(weapons) do
+        for _, path in ipairs(weapon.effects) do
+            effects[path] = true
+        end
     end
 
     for path in pairs(effects) do
@@ -66,15 +67,36 @@ local function preload()
     core.preload(list)
 end
 
+local current
+
+local function take(weapon)
+    if weapon == current then
+        return
+    end
+
+    if current then
+        core.guard("weapon change", current.leave)
+    end
+
+    current, kit.current = weapon, weapon and weapon.parts
+
+    if weapon then
+        boost.use(weapon.rules)
+    end
+end
+
 re.on_pre_application_entry("UpdateBehavior", function()
     if not core.cfg.enabled then
+        take(nil)
         return
     end
 
     core.guard("update", function()
         local dt = core.delta_time()
         local p = core.snapshot()
-        local weapon = p and weapon_of(p)
+        local weapon = p and weapon_of(p) or nil
+        take(weapon)
+
         if not weapon then -- no hunter, or a weapon that is not supported yet
             if p then
                 hud.hide()
@@ -97,7 +119,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
 
         core.poll_input()
         -- separate guards, so one error does not stop the rest
-        core.guard("sounds", sound.update, p)
+        core.guard("sounds", sound.update, p, weapon.sounds)
         core.guard("boost", boost.update, dt, p)
         core.guard("bracer", bracer.update, p)
         core.guard("weapon", weapon.update, p, dt)
@@ -135,7 +157,7 @@ re.on_draw_ui(function()
 
     option("Enabled", "enabled")
     option("Boost gauge HUD", "hud")
-    number("Boost Bracer level", "bracer_level", 1, #data.boost.levels)
+    number("Boost Bracer level", "bracer_level", 1, #boost.rules.levels)
 
     if imgui.tree_node("Bindings") then
         imgui.text("Boost Action and the follow-ups use the game's own commands (your normal bindings).")
@@ -156,6 +178,7 @@ end)
 re.on_config_save(core.save_config)
 
 re.on_script_reset(function()
+    take(nil)
     bracer.destroy()
     hud.destroy()
     fx.clear()

@@ -14,8 +14,8 @@ local API = core.api {
 
 local ID, NAME = "_ComboID", "_ComboName" -- same fields in every weapon's combo row class
 
-local shown -- true: Boost combos, false: the game's own, nil: not known yet
-local broken
+local shown = {} -- per weapon. true: Boost combos, false: the game's own, nil: not known yet
+local broken = {}
 
 -- rules.rows[i] = { id, name, base_id, base_name }. Names are Guids as four dwords. Writes nothing unless every row
 -- has one of its two known ids.
@@ -78,23 +78,23 @@ function combo.install(weapon_of)
         local p = core.player
         local weapon = p and weapon_of(p)
         local rules = weapon and weapon.combo_rules
-        if broken or not rules or sdk.to_int64(args[3]) & 0xFFFFFFFF ~= p.weapon then
+        if not rules or broken[p.weapon] or sdk.to_int64(args[3]) & 0xFFFFFFFF ~= p.weapon then
             return
         end
 
         local want = core.cfg.enabled == true and weapon.combo_when ~= nil and weapon.combo_when() == true
-        if want == shown then
+        if want == shown[p.weapon] then
             return
         end
 
         core.guard("training combos", function()
             if not point(rules, want) then
-                broken = true
+                broken[p.weapon] = true
                 core.fail("training combos", "combo table not as expected; the lines stay the game's own")
                 return
             end
 
-            shown = want
+            shown[p.weapon] = want
             sdk.to_managed_object(args[2]):set_field("_ComboLastDispWeaponType", -1) -- forces the screen to rebuild its lines
         end)
     end)

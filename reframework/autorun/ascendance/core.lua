@@ -97,6 +97,9 @@ local API = core.api {
     base_controller = { "app.CharacterBase", "get_BaseActionController()" },
     motion_component = { "app.CharacterBase", "get_MotionComponent()" },
     current_action = { "ace.cActionController", "get_CurrentActionID()" },
+    get_action = { "ace.cActionController", "getAction(ace.ACTION_ID)" },
+    vibration = { "app.AppPadVibrationManager",
+        "requestVibration(System.Guid, via.GameObject, ace.cJointHash, System.Nullable`1<via.vec3>, System.Boolean)" },
     layer = { "via.motion.Motion", "getLayer(System.UInt32)" },
     bank_count = { "via.motion.Motion", "getDynamicMotionBankCount()" },
     set_bank_count = { "via.motion.Motion", "setDynamicMotionBankCount(System.Int32)" },
@@ -325,7 +328,7 @@ function core.live_action(hunter)
     return sdk.get_native_field(id, ACTION_ID, "_Category"), sdk.get_native_field(id, ACTION_ID, "_Index")
 end
 
-function core.request_action(hunter, category, index)
+local function action_id(category, index)
     local key = category * 100000 + index
     local id = ids[key]
     if not id then
@@ -335,7 +338,36 @@ function core.request_action(hunter, category, index)
         ids[key] = id
     end
 
-    return hunter:call(API.request, LAYER_BASE, id, false) == true
+    return id
+end
+
+function core.request_action(hunter, category, index)
+    return hunter:call(API.request, LAYER_BASE, action_id(category, index), false) == true
+end
+
+-- The hunter's own instance of an action. The game makes each once and reuses it.
+function core.action(hunter, category, index)
+    local controller = API.get_action and hunter:call(API.base_controller)
+    return controller and controller:call(API.get_action, action_id(category, index)) or nil
+end
+
+-- Pad rumble by the guid of its preset.
+function core.vibrate(guid)
+    local manager = sdk.get_managed_singleton("app.AppPadVibrationManager")
+    if manager and API.vibration and guid then
+        local nowhere = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.vec3>"))
+        manager:call(API.vibration, guid, nil, nil, nowhere, false)
+    end
+end
+
+-- Starts the sub action that belongs to a base action again, which ends what runs on the sub layers.
+function core.reset_sub(hunter, action)
+    local root = action:get_field("_RootSubActionId")
+    if not root or root:get_field("_HasValue") ~= true or not LAYER_SUB then
+        return false
+    end
+
+    return hunter:call(API.request, LAYER_SUB, root:get_field("_Value"), true) == true
 end
 
 -- Requests a sub action by its static id, e.g. ("app.WpCommonSubAction.SetID", "AIM_START").
@@ -388,9 +420,36 @@ function core.warmed()
     return warm_at ~= nil and os.clock() >= warm_at
 end
 
--- Adds a .motbank to a Motion component as an extra bank. Safe to call again.
+-- True if the motion sequence filters in `filters` let a track play. Its `when` and `unless` name one filter, or a list
+-- of which any one is enough.
+function core.met(track, filters)
+    local function any(names)
+        if type(names) ~= "table" then
+            return filters[names] == true
+        end
+
+        for _, name in ipairs(names) do
+            if filters[name] then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    if not filters then
+        return track.when == nil
+    end
+
+    return (track.when == nil or any(track.when)) and not (track.unless ~= nil and any(track.unless))
+end
+
+-- Adds a .motbank to a Motion component as an extra bank. Safe to call again. There is one such bank per hunter, so
+-- another weapon's is replaced: it may use the same bank ids.
 function core.attach_bank(motion, resource_path)
     local count = motion:call(API.bank_count)
+    local mine
+
     for slot = 0, count - 1 do
         local bank = motion:call(API.get_bank, slot)
         local holder = bank and bank:call(API.bank_resource)
@@ -398,11 +457,21 @@ function core.attach_bank(motion, resource_path)
         if path and path:lower() == resource_path:lower() then
             return true
         end
+
+        if path and path:lower():find("^ascendance/") then
+            mine = bank
+        end
     end
 
     local holder = core.resource("via.motion.MotionBankResource", resource_path)
     if not holder then
         return false
+    end
+
+    if mine then
+        mine:call(API.set_bank_resource, holder)
+        motion:call(API.setup_banks)
+        return true
     end
 
     local bank = sdk.create_instance("via.motion.DynamicMotionBank"):add_ref()

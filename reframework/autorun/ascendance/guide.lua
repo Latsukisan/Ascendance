@@ -121,6 +121,12 @@ local function same_keys(keys, wanted, invalid)
     return n == #wanted
 end
 
+-- Two rows can differ only in how the button is pressed (mashed or once).
+local function same_press(view, input)
+    local types = input and view:get_field("PadKeyInputTypes")
+    return not types or types:get_size() == 0 or number(types:get_element(0)) == input
+end
+
 -- param is an app.ACTION_GUIDE_PL_PARAM, its rows are app.ACTION_GUIDE_VIEW_PARAM
 local function hide(param, weapon, rules)
     local rows = param and rules.conditional[param:get_field("ActionGuideID")]
@@ -129,7 +135,8 @@ local function hide(param, weapon, rules)
         local view = views:get_element(i)
         for _, row in ipairs(view and rows or {}) do
             if view:get_field("ActionGuideID") == row.transition and not weapon.guide_when(row.when)
-                and same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid) then
+                and same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid)
+                and same_press(view, row.input) then
                 view:set_field("ViewType", 0) -- only hidden for this frame, the game refills it
             end
         end
