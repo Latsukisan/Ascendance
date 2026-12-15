@@ -1,4 +1,3 @@
--- Shared helpers: game bindings, the hunter's state per frame, input and resources.
 local core = { cfg = nil, player = nil }
 
 local CONFIG = "ascendance.json"
@@ -6,17 +5,27 @@ local CONFIG = "ascendance.json"
 local DEFAULTS = {
     enabled = true,
     hud = true,
+    evade_input = 0, -- Evasion Input Settings for Weapons: type 1, type 2
     bracer_level = 1, -- the beta reads this from the equipped bracer
     bracer_style = 0,                   -- GauntletDef parts type: 0 mini model, 1 old model, 2 empty
     pad_boost_toggle = 4096 + 8192, -- L3 + R3, as in the beta
-    key_boost_toggle = 0x47, -- G, as in the beta
-    key_boost_action = 0x5A, -- Z, as in the beta
+    -- names of ace.ACE_MKB_KEY.INDEX, each with a second key
+    key_boost_toggle = "G",
+    key_boost_toggle_2 = false,
+    key_boost_action = "Z",
+    key_boost_action_2 = false,
 }
+
+core.defaults = DEFAULTS
 
 function core.load_config()
     local cfg = json.load_file(CONFIG) or {}
 
     for k, v in pairs(DEFAULTS) do
+        if k:find("^key_") and type(cfg[k]) == "number" then
+            cfg[k] = cfg[k] >= 0x41 and cfg[k] <= 0x5A and string.char(cfg[k]) or nil
+        end
+
         if cfg[k] == nil then
             cfg[k] = v
         end
@@ -75,7 +84,6 @@ end
 local API = core.api {
     master = { "app.PlayerManager", "getMasterPlayer()" },
     info_character = { "app.cPlayerManageInfo", "get_Character()" },
-    info_object = { "app.cPlayerManageInfo", "get_Object()" },
     info_controller = { "app.cPlayerManageInfo", "get_Controller()" },
     entity_holder = { "app.HunterController", "get_ControllerEntityHolder()" },
     holder_master = { "app.cPlayerControllerEntityHolders", "get_Master()" },
@@ -90,6 +98,7 @@ local API = core.api {
     is_user = { "app.HunterCharacter", "get_IsUserControl()" },
     weapon_type = { "app.HunterCharacter", "get_WeaponType()" },
     handling = { "app.HunterCharacter", "get_WeaponHandling()" },
+    elapsed = { "app.cHunterWeaponHandlingBase", "get_ElapsedSecond()" },
     weapon_on = { "app.HunterCharacter", "get_IsWeaponOn()" },
     combat = { "app.HunterCharacter", "get_IsCombat()" },
     combat_angry = { "app.HunterCharacter", "get_IsCombatAngryBoss()" },
@@ -121,7 +130,7 @@ local API = core.api {
     in_tent = { "app.HunterCharacter", "get_IsInTent()" },
     continue_flag = { "app.HunterCharacter", "checkHunterContinueFlag(app.HunterDef.CONTINUE_FLAG)" },
     pad_buttons = { "via.hid.GamePadDevice", "get_Button()" },
-    pad_merged = { "via.hid.GamePad", "get_MergedDevice()" },
+    pad_merged = { "via.hid.GamePad", "get_MergedDevice()" }, -- unused, lets lua_check see poll_input's native call
     action_object = { "ace.cActionController", "get_CurrentAction()" },
     is_attr = { "app.cHunterActionBase", "isAttr(app.HunterDef.ACTION_ATTR)" },
     table_flag = { "app.HunterCharacter", "checkHunterBTableCommandFlag(app.HunterDef.BTABLE_COMMAND_FLAG)" },
@@ -135,6 +144,14 @@ local API = core.api {
     object_transform = { "via.GameObject", "get_Transform()" },
     transform_position = { "via.Transform", "get_Position()" },
     gui_child = { "via.gui.Control", "getObject(System.String)" },
+    catalog = { "app.PlayerManager", "get_Catalog()" },
+    global_param = { "app.cPlayerCatalogHolder", "get_GlobalParam()" },
+    stick_min = { "app.user_data.PlayerGlobalParam", "get_LStickThreshold_Min()" },
+    key_mask = { "app.GameInputManager", "isActivePlayerButtonMask(app.PlayerDef.MASK_GROUP_BIT)" },
+    frame_seconds = { "ace.WorkRate", "getAppElapsedSecond()" },
+    key_down = { "via.hid.KeyboardDevice", "isDown(via.hid.KeyboardKey)" },
+    mouse_down = { "via.hid.MouseDevice", "isDown(via.hid.MouseButton)" },
+    open_gui = { "ace.GUIManagerBase`2<app.GUIID.ID,app.GUIFunc.TYPE>", "isOpenGUI(app.GUIID.ID)" },
 }
 
 core.API = API
@@ -166,13 +183,19 @@ local TOP_DIALOGUE = core.enum("app.DialogueManager.CONTINUE_FLAG", "TOP_DIALOGU
 local COMMAND = {} -- app.PlayerCommand.TYPE values, these follow the player's key bindings
 
 for _, name in ipairs({ "DODGE", "ATTACK_00", "ATTACK_01", "ATTACK_00_01", "ATTACK_SP", "ATTACK_SP_B",
-    "ATTACK_SP_00", "ATTACK_SP_01", "ATTACK_SP_02", "KEEP_ATTACK_00", "KEEP_ATTACK_01", "KEEP_ATTACK_SP",
-    "KEEP_ATTACK_SP_B", "KEEP_ATTACK_SP_SP_B" }) do
+    "ATTACK_SP_00", "ATTACK_SP_00_01", "ATTACK_SP_01", "ATTACK_SP_02", "AIM_SP_B", "KEEP_ATTACK_00", "KEEP_ATTACK_01",
+    "KEEP_ATTACK_SP", "KEEP_ATTACK_SP_B", "KEEP_ATTACK_SP_SP_B", "AIM", "WEAPON_OFF", "WEAPON_MOVE_OFF",
+    "WEAPON_OFF_DASH", "WEAPON_MOVE_OFF_DASH", "WP_ON_SLINGER_SHOOT" }) do
     COMMAND[name] = core.enum("app.PlayerCommand.TYPE", name)
 end
 
 local ACTION_ID = sdk.find_type_definition("ace.ACTION_ID")
 local GAMEPAD = sdk.find_type_definition("via.hid.GamePad")
+local ALL_BUTTON = core.enum("app.PlayerDef.MASK_GROUP_BIT", "ALL_BUTTON")
+local ATTACK = core.enum("app.PlayerDef.MASK_GROUP_BIT", "ATTACK")
+local MOUSE_STYLE = core.enum("app.InputDef.DEVICE_STYLE", "MOUSE_KEYBOARD")
+local MONGOLIAN_STYLE = core.enum("app.InputDef.DEVICE_STYLE", "MONGOLIAN")
+local SHORTCUTS = core.enum("app.GUIID.ID", "UI020600") -- the radial shortcut menu
 local ids = {}
 
 local function same(a, b)
@@ -183,11 +206,14 @@ core.same = same
 
 local last_clock
 
+-- The frame's seconds times the world's speed, the clock of the beta's command rows and gauge (0x61eb9a0).
 function core.delta_time()
     local now = os.clock()
     local dt = last_clock and now - last_clock or 0
     last_clock = now
-    return math.min(dt, 0.1) -- so a stall does not use up the Boost timer
+
+    local game = API.frame_seconds and sdk.find_type_definition("ace.WorkRate"):get_method(API.frame_seconds):call(nil)
+    return type(game) == "number" and game or math.min(dt, 0.1)
 end
 
 -- State of the local hunter for this frame, or nil if there is none to control.
@@ -213,13 +239,13 @@ function core.snapshot()
         return FLAG[name] ~= nil and hunter:call(API.continue_flag, FLAG[name]) == true
     end
 
-    -- The last two are read as fields on purpose. For a few seconds after loading a save _Operation is still empty,
-    -- and its getter faults instead of returning nil.
-    local commands
-    local controller = API.info_controller and info:call(API.info_controller)
-    local holder = controller and API.entity_holder and controller:call(API.entity_holder)
+    -- _Operation and _CommandController are read as fields: for a few seconds after loading a save _Operation is
+    -- still empty, and its getter faults instead of returning nil.
+    local commands, entity
+    local hunter_controller = API.info_controller and info:call(API.info_controller)
+    local holder = hunter_controller and API.entity_holder and hunter_controller:call(API.entity_holder)
     if holder and API.holder_master and holder:get_type_definition():is_a("app.cPlayerControllerEntityHolders") then
-        local entity = holder:call(API.holder_master)
+        entity = holder:call(API.holder_master)
         local operation = entity and entity:get_type_definition():is_a("app.cPlayerInputControllerEntity")
             and entity:get_field("_Operation")
         if operation and operation:get_type_definition():is_a("app.cHunterOperation") then
@@ -253,10 +279,12 @@ function core.snapshot()
     local camp = hunter:call(API.life_area) == true
     local travel = flag("FAST_TRAVELING")
     local tent = flag("IN_TENT") or flag("IN_TEMP_TENT") or hunter:call(API.in_tent) == true
+    local handling = hunter:call(API.handling)
 
     local p = {
         hunter = hunter,
         commands = commands,
+        entity = entity,
         camp = camp,
         slider = flag("OPEN_ITEM_SLIDER") or flag("EGG_CARRYING"), -- same check as GaugeOpenManager._IsOpenGauge
         -- gauge and timer are paused
@@ -267,7 +295,9 @@ function core.snapshot()
         motion = motion,
         layer = layer,
         weapon = hunter:call(API.weapon_type),
-        handling = hunter:call(API.handling),
+        handling = handling,
+        -- the hunter's own time this frame (cHunterStatus.update, beta 0x30f994)
+        seconds = handling and API.elapsed and handling:call(API.elapsed) or nil,
         drawn = hunter:call(API.weapon_on),
         combat = hunter:call(API.combat),
         half_combat = flag("HALF_COMBAT"),
@@ -285,6 +315,50 @@ function core.snapshot()
     return p
 end
 
+-- The hunter's action and motion as they are now, written to `to` (default: a copy of p).
+function core.look(p, to)
+    if not to then
+        to = {}
+
+        for key, value in pairs(p) do
+            to[key] = value
+        end
+    end
+
+    local id = p.hunter:call(API.base_controller):call(API.current_action)
+    if id then
+        to.category = sdk.get_native_field(id, ACTION_ID, "_Category")
+        to.index = sdk.get_native_field(id, ACTION_ID, "_Index")
+    end
+
+    to.bank = p.layer:call(API.layer_bank)
+    to.motion_id = p.layer:call(API.layer_motion)
+    to.frame = p.layer:call(API.layer_frame)
+    return to
+end
+
+-- After the game's update: the action, the motion and what hides the hunter, in the frame that will be drawn.
+function core.refresh(p)
+    core.look(p, p)
+
+    local function flag(name)
+        return FLAG[name] ~= nil and p.hunter:call(API.continue_flag, FLAG[name]) == true
+    end
+
+end
+
+-- Quaternions are { x, y, z, w }. product(a, b) applies b first.
+function core.turned(q, v)
+    local tx, ty, tz = 2 * (q.y * v.z - q.z * v.y), 2 * (q.z * v.x - q.x * v.z), 2 * (q.x * v.y - q.y * v.x)
+    return Vector3f.new(v.x + q.w * tx + q.y * tz - q.z * ty, v.y + q.w * ty + q.z * tx - q.x * tz,
+        v.z + q.w * tz + q.x * ty - q.y * tx)
+end
+
+function core.product(a, b)
+    return { x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z }
+end
+
 function core.position(target)
     local object = target:get_type_definition():is_a("via.GameObject") and target or target:call(API.character_object)
     return object:call(API.object_transform):call(API.transform_position)
@@ -297,6 +371,19 @@ end
 
 function core.keep(p, name)
     return p.commands ~= nil and COMMAND[name] ~= nil and p.commands:call(API.check_keep, COMMAND[name]) == true
+end
+
+local stick_min -- PlayerGlobalParam._LStickThreshold_Min, the limit of the game's own stick test (base game 0x7c20e09)
+
+local function stick_limit()
+    if not stick_min then
+        local players = sdk.get_managed_singleton("app.PlayerManager")
+        local catalog = players and API.catalog and players:call(API.catalog)
+        local global = catalog and API.global_param and catalog:call(API.global_param)
+        stick_min = global and API.stick_min and global:call(API.stick_min)
+    end
+
+    return stick_min or 1
 end
 
 -- True while there is movement input. The stick value alone misses the keyboard, so this also checks
@@ -313,7 +400,7 @@ function core.stick(p)
     end
 
     local input = p.commands:call(API.merged_input)
-    return input ~= nil and input:call(API.stick_magnitude) > 0.3
+    return input ~= nil and input:call(API.stick_magnitude) > stick_limit()
 end
 
 -- Category and index of the current base action. The snapshot is taken before the game's update, so later in the
@@ -482,9 +569,65 @@ function core.attach_bank(motion, resource_path)
     return true
 end
 
--- The base game has no command for the Boost inputs, so they are read raw: a via.hid.GamePadButton mask for the
--- pad, virtual key codes for the keyboard.
-local held, pressed = {}, {}
+-- The base game's table of keyboard functions has two rows after its last function (app.PlayerKey.MKB.MAX). The Boost
+-- keys go there, for the icons in the guide, the training log and the gauge. The game reads no input from them.
+core.KEY_ROW = { action = 87, toggle = 88 }
+
+-- Mouse and keyboard keys as the game's own key settings name them. A key is a place on the board, not its letter.
+local key_numbers
+
+function core.mouse_keys()
+    if not key_numbers then
+        key_numbers = {}
+
+        for _, field in ipairs(sdk.find_type_definition("ace.ACE_MKB_KEY.INDEX"):get_fields()) do
+            if field:is_static() then
+                key_numbers[field:get_name()] = field:get_data(nil)
+            end
+        end
+    end
+
+    return key_numbers
+end
+
+local DEVICES = {
+    { type = "via.hid.Keyboard", map = "KEYBOARD_KEY_MAP", down = API.key_down },
+    { type = "via.hid.Mouse", map = "MOUSE_KEY_MAP", down = API.mouse_down },
+}
+
+-- The game's own tables from a key's number to the code of its device.
+local function read_codes(name)
+    local map = sdk.find_type_definition("ace.cMouseKeyboardInfo"):get_field(name):get_data(nil)
+    local codes = {}
+
+    for i = 0, map and map:get_size() - 1 or -1 do
+        local pair = map:get_element(i)
+        codes[pair:read_dword(0x14)] = pair:read_dword(0x10)
+    end
+
+    return next(codes) and codes or nil
+end
+
+local function key_down(...)
+    for _, source in ipairs(DEVICES) do
+        source.codes = source.codes or read_codes(source.map)
+        local singleton = source.codes and sdk.get_native_singleton(source.type)
+        local device = singleton
+            and sdk.call_native_func(singleton, sdk.find_type_definition(source.type), "get_MergedDevice")
+
+        for _, name in ipairs({ ... }) do
+            local code = device and name and source.codes[core.mouse_keys()[name]]
+            if code and device:call(source.down, code) == true then
+                return true
+            end
+        end
+    end
+
+    return false
+end
+
+-- The base game has no command for the Boost inputs, so they are read raw, the pad as a via.hid.GamePadButton mask.
+local held, pressed, raw = {}, {}, {}
 
 function core.poll_input()
     local buttons = 0
@@ -494,20 +637,37 @@ function core.poll_input()
         buttons = device:call(API.pad_buttons) or 0
     end
 
+    -- Menus, the chat and events switch groups of the player's keys off. The beta's Boost keys are in the groups of the
+    -- attack keys (player_gamekey).
+    local inputs = sdk.get_managed_singleton("app.GameInputManager")
+    local off = inputs ~= nil and API.key_mask ~= nil
+        and (inputs:call(API.key_mask, ALL_BUTTON) == true or inputs:call(API.key_mask, ATTACK) == true)
+
+    -- With mouse and keyboard the beta switches the Boost on keys of both devices off while the radial shortcut menu is
+    -- open (updateBoostOnOffInput, beta 0x12979d).
+    local gui = sdk.get_managed_singleton("app.GUIManager")
+    local style = inputs and inputs:get_field("_DeviceStyle")
+    local shortcuts = style ~= nil and (style == MOUSE_STYLE or style == MONGOLIAN_STYLE) and gui ~= nil
+        and API.open_gui ~= nil and SHORTCUTS ~= nil and gui:call(API.open_gui, SHORTCUTS) == true
+
     local cfg = core.cfg
+    local toggle_key = core.guard("keys", key_down, cfg.key_boost_toggle, cfg.key_boost_toggle_2) == true
+    core.toggle_key = toggle_key and not shortcuts
 
     local now = {
-        boost_action = reframework:is_key_down(cfg.key_boost_action),
+        boost_action = core.guard("keys", key_down, cfg.key_boost_action, cfg.key_boost_action_2) == true,
         boost_toggle = (cfg.pad_boost_toggle ~= 0 and buttons & cfg.pad_boost_toggle == cfg.pad_boost_toggle)
-            or reframework:is_key_down(cfg.key_boost_toggle),
+            or toggle_key,
     }
 
     for name, down in pairs(now) do
-        pressed[name] = down and not held[name]
-        held[name] = down
+        local cut = off or (shortcuts and name == "boost_toggle")
+        pressed[name] = down and not raw[name] and not cut
+        held[name] = down and not cut
+        raw[name] = down
     end
 
-    core.buttons = buttons
+    core.buttons = off and 0 or shortcuts and buttons & ~cfg.pad_boost_toggle or buttons
 end
 
 function core.pressed(name)

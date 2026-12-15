@@ -36,7 +36,6 @@
   natives/STM/Art/VFX/Mesh/Common/PrimitiveMaterial/solidexp/11_solidexp_hahen_00_E.mdf2.45
   natives/STM/Ascendance/Player/Common/plcEX_Gesture.motlist.992
   natives/STM/Ascendance/Player/Wp03/wp03_ascendance.motbank.4
-  natives/STM/Ascendance/Player/Wp03/wpEX03_00.motlist.992
 * natives/STM/GameDesign/Player/ActionData/Wp03/Collision/Collider/Wp03_Attack.rcol.38
 * natives/STM/GameDesign/Player/ActionData/Wp03/Collision/Collider/Wp03_PhysicalAttack.rcol.38
 * natives/STM/GameDesign/Player/ActionData/Wp03/Collision/Collider/Wp03_Shell.rcol.38
@@ -70,13 +69,12 @@
 * natives/STM/Sound/UserData/02_Container/Hunter/HunterWeapon_ContainerListData.user.3
 * natives/STM/Sound/UserData/02_Container/Hunter/Hunter_ContainerListData.user.3
 * natives/STM/Sound/UserData/02_Container/Weapon/Wp03Base_ContainerListData.user.3
-  natives/STM/Sound/UserData/11_TriggerInfoList/2_00_00/GUI/GUICmn_2_00_00_TriggerInfoListData.user.3
-  natives/STM/Sound/UserData/11_TriggerInfoList/2_00_00/Hunter/HunterCmnGauntlet_TriggerInfoListData.user.3
-  natives/STM/Sound/UserData/11_TriggerInfoList/2_00_00/Weapon/HunterWp03_Effect_2_00_00_TriggerInfoListData.user.3
+  natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/GUI/GUICmn_2_00_00_TriggerInfoListData.user.3
+  natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/Hunter/HunterCmnGauntlet_TriggerInfoListData.user.3
+  natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/Weapon/HunterWp03_Effect_2_00_00_TriggerInfoListData.user.3
   natives/STM/Sound/UserData/12_Bank/2_00_00/Weapon/Wp03/Wp03_2_00_00_m_BankListData.user.3
 * natives/STM/Sound/UserData/31_automation/human/human_junctiontriggerlistdata.user.3
 * natives/STM/Sound/UserData/33_hittriggerlist/hunter/hunterhitinfolistdata.user.3
-* natives/STM/Sound/UserData/36_actionusercurve/player/wp03/wp03_actionusercurvelistdata.user.3
   natives/STM/Sound/Wwise/GUI_Cmn_2_00_00.sbnk.1.x64
   natives/STM/Sound/Wwise/Human_Common_Gauntlet.sbnk.1.x64
   natives/STM/Sound/Wwise/Wp03_Cmn_2_00_00_m.sbnk.1.x64

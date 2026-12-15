@@ -235,4 +235,13 @@ return {
       },
     },
   },
+  key_lag = {
+    weapon_off = 0.06,
+    boost_weapon_off = 0.3,
+    sheathe_hold = 1.0,
+  },
+  air_sheathe = {
+    speed = -1.0,
+    height = 5.0,
+  },
 }

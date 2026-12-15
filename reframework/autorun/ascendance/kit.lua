@@ -3,7 +3,11 @@ local boost = require("ascendance.boost")
 local bracer = require("ascendance.bracer")
 local sound = require("ascendance.sound")
 
-local kit = { current = nil } -- current: the parts of the weapon in hand (kit.new)
+local common = require("ascendance.data.common")
+
+-- current: the parts of the weapon in hand (kit.new), actions: how many actions the hunter has started, run: what is to
+-- run once this frame's commands are known
+local kit = { current = nil, actions = 0, run = nil }
 
 local API = core.api {
     context = { "app.HunterCharacter", "get_HunterContext()" },
@@ -40,24 +44,260 @@ local API = core.api {
         "startWatchingCustom(System.Int32, app.cHunterSubMotionWatcherCustomizer.cRegisterInfo)" },
     custom_external = { "app.cHunterSubMotionWatcherCustomizer", "setExternalBlendRate(System.Int32, System.Single)" },
     rates_new = { "app.HUNTER_MOVING_BLEND_RATE", ".ctor(System.Single)" },
-    camera_commands = { "app.cPlayerCameraCommandOperator", "update()" },
+    cancel_open = { "app.HunterCharacter", "checkCancelMotion(app.ACTION_CANCEL_INDEX, System.Boolean)" },
+    cancel_pre = { "app.HunterCharacter", "checkPreCancelMotion(app.ACTION_CANCEL_INDEX)" },
+    influence = { "app.cHunterBaseActionBase", "get_SubMotionInfluence()" },
+    sub_seq = { "app.HunterCharacter.cMotionSupporter", "get_Sub1BasicMotionSeq()" },
+    trigger_1 = { "app.motion_track.HunterBasic", "get_ActionTrg1()" },
+    sub_over = { "app.HunterCharacter.cMotionSupporter", "isMotionEnd_HunterSub(System.Int32)" },
+    camera_update = { "app.cMasterPlayerControllerEntity", "requestCameraUpdate()" },
+    draw_judge = { "app.btable.PlCommand.cWpOnJudge",
+        "judge(app.cPlayerBTableCommandWork, app.btable.PlCommand.cOptionArg)" },
+    step_judge = { "app.btable.PlCommand.cWpStepOnJudge",
+        "judge(app.cPlayerBTableCommandWork, app.btable.PlCommand.cOptionArg)" },
+    work_context = { "app.cPlayerBTableCommandWork", "get_HunterContext()" },
+    command_result = { "app.cHunterContext", "get_CommandResult()" },
+    held = { "app.cPlayerCommandResult", "checkKeepCommand(System.Int32)" },
+    bit_on = { "ace.Bitset", "isOn(System.Int32)" },
+    catalog = { "app.PlayerManager", "get_Catalog()" },
+    global_param = { "app.cPlayerCatalogHolder", "get_GlobalParam()" },
+    weapon_param = { "app.cPlayerCatalogHolder", "getWeaponActionParam(app.WeaponDef.TYPE)" },
+    item_slider = { "app.cPlayerCommandController", "updateItemSlider()" },
+    commands_done = { "app.cPlayerInputControllerEntity", "updatePorterCommunication()" },
+    motion_over = { "app.HunterCharacter.cMotionSupporter", "isMotionEnd(System.Int32)" },
+    set_frame = { "via.motion.TreeLayer", "set_Frame(System.Single)" },
+    link_element = { "ace.cCharacterMotionSupporter",
+        "findMotionConnectLinkElement(System.UInt32, System.UInt32, System.Single)" },
+    connect_data = { "ace.cCharacterMotionSupporter", "findMotionConnectData(System.UInt32)" },
+    change_param = { "ace.cCharacterMotionSupporter",
+        "findChangeParamElement(ace.user_data.MotionConnect.cOneMotionData, System.UInt32, System.Single)" },
+    connect = { "ace.cCharacterMotionSupporter", "get__MotionConnectSupporter()" },
+    link_motion = { "ace.cMotionConnectSupporter",
+        "convertMotionSetID(ace.user_data.MotionConnect.cLinkMotionElement.cLinkMotion)" },
+    link_list = { "ace.user_data.MotionConnect.cLinkMotionElement", "get_LinkMotionList()" },
+    link_first = { "System.Collections.Generic.List`1<ace.user_data.MotionConnect.cLinkMotionElement.cLinkMotion>",
+        "get_Item(System.Int32)" },
+    link_start = { "ace.user_data.MotionConnect.cLinkMotionElement.cLinkMotion", "get_StartFrame()" },
+    layer_info = { "ace.cMotionLayerCoordinator`1<ace.cMotionConnectSupporter.cLayerInfo>", "get_Item(System.Int32)" },
+    change_start = { "ace.user_data.MotionConnect.cChangeParamElement", "get_StartFrame()" },
+    change_frames = { "ace.user_data.MotionConnect.cChangeParamElement", "get_InterpolationFrame()" },
+    change_mode = { "ace.user_data.MotionConnect.cChangeParamElement", "get_InterpolationMode()" },
+    change_curve = { "ace.user_data.MotionConnect.cChangeParamElement", "get_InterpolationCurve()" },
+    bit_off = { "ace.Bitset", "off(System.Int32)" },
+    command_reset = { "app.cPlayerCommandInput", "resetForNext()" },
+    action_enter = { "app.HunterCharacter", "doBaseActionEnter(ace.ACTION_ID)" },
+    toggle_dash = { "app.cMasterPlayerControllerEntity", "updateToggleDash()" },
+    command_flag = { "app.HunterCharacter", "onHunterBTableCommandFlag(app.HunterDef.BTABLE_COMMAND_FLAG)" },
+    body_adjust = { "app.HunterCharacter",
+        "onUpperBodyAdjust(app.user_data.UpperBodyAdjust.cUpperBodyAdjustParamSet)" },
+    world_blend = { "app.mcHunterMotFilterWorldBlend",
+        "requestActive(app.HunterDef.MOT_WORLD_BLEND_LAYER, app.cMotionWorldBlendFilterParam)" },
+    joint_list_new = { "System.Collections.Generic.List`1<app.cMotionWorldBlendFilterParam.JointParamInfo>",
+        ".ctor()" },
+    joint_list_add = { "System.Collections.Generic.List`1<app.cMotionWorldBlendFilterParam.JointParamInfo>",
+        "Add(app.cMotionWorldBlendFilterParam.JointParamInfo)" },
+    sheathe_judge = { "app.btable.PlCommand.cWpOffJudge",
+        "judge(app.cPlayerBTableCommandWork, app.btable.PlCommand.cOptionArg)" },
+    item_judge = { "app.btable.PlCommand.cWpUseItemJudge",
+        "judge(app.cPlayerBTableCommandWork, app.btable.PlCommand.cOptionArg)" },
+    info_holder = { "app.HunterCharacter", "get_HunterInfoHolder()" },
+    forced_move = { "app.HunterCharacter.cForceMoveTargetInfo", "get_IsActive()" },
+    sand_peak = { "app.HunterCharacter", "checkInGroundPeak()" },
+    hunter_flag = { "app.HunterCharacter", "checkHunterContinueFlag(app.HunterDef.CONTINUE_FLAG)" },
+    stand_state = { "app.CharacterBase", "get_StandState()" },
+    character_flag = { "app.CharacterBase", "checkContinueFlag(app.CharacterDef.CONTINUE_FLAG)" },
+    item_success = { "app.btable.PlCommand.cWpUseItemJudgeCase",
+        "success(app.cPlayerBTableCommandWork, app.btable.PlCommand.cUseItemJudgeCaseArg)" },
+    any_item_judge = { "app.btable.PlCommand.cUseItemJudge",
+        "judge(app.cPlayerBTableCommandWork, app.btable.PlCommand.cOptionArg)" },
+    weapon_flag = { "app.HunterCharacter", "checkWeaponContinueFlag(app.WeaponDef.CONTINUE_FLAG)" },
+    slinger_ammo = { "app.HunterCharacter", "get_SlingerAmmo()" },
+    ammo_type = { "app.cSlingerAmmo", "get_AmmoType()" },
+    ammo_count = { "app.cSlingerAmmo", "get_AmmoNum()" },
+    ammo_emote = { "app.cSlingerAmmo", "isExEmote00Slinger()" },
+    item_type = { "app.HunterItemActionTable", "getItemActionTypeFromItemID(app.ItemDef.ID)" },
+    item_status = { "app.GUIManager", "getActiveItemStatus(app.ItemDef.ID)" },
+    set_item = { "app.HunterCharacter", "set_UsedItemID(app.ItemDef.ID)" },
+    set_other_item = { "app.HunterCharacter", "set_OverWriteUsedItemID(app.ItemDef.ID)" },
+    mark_value = { "app.cHunterActionArg", "setMarkedValue(System.Int32, System.Int32)" },
+    no_pickup = { "app.HunterCharacter", "requestGiveUpRidePorter()" },
+    aim_command = { "app.cMasterPlayerControllerEntity", "updateAimCommand()" },
+    add_input = { "app.cLaggedKey", "addInput(System.Boolean, System.Boolean, System.Boolean)" },
+    riding = { "app.HunterCharacter", "get_IsPorterRiding()" },
+    jacked = { "app.cPlayerModuleNpcJack", "get_IsJacking()" },
+    command_index = { "app.cPlayerCommandController", "getCancelIndex(System.Int32, System.Int32)" },
+    player_context = { "app.cPlayerContext", "get_IsInBaseCamp()" }, -- unused, lets lua_check see the type's fields
+    sharpness_use = { "app.cHunterWeaponHandlingBase", "consumeKireajiFromAttack(app.HitInfo)" },
+    hit_damage = { "app.HitInfo", "get_DamageData()" },
+    hit_target = { "app.HitInfo", "get_DamageOwner()" },
+    component = { "via.GameObject", "getComponent(System.Type)" },
+    enemy_em = { "app.cEnemyContextHolder", "get_Em()" },
+    is_zako = { "app.cEnemyContext", "get_IsZako()" },
+    sharpness = { "app.cWeaponKireaji", "get_CurrentValue()" }, -- unused, lets lua_check see the type's fields
 }
 
-local ACTION_ID = sdk.find_type_definition("ace.ACTION_ID")
 local FRONT = core.enum("ace.AceUtil.DIR4_FBLR", "F")
 local ARMOR_RATE = 0.3                      -- _HyperArmor_DamageRedureRate_Sp
-local SHEATHES = "cWpOff cWpMoveOff cWpDodgeOff" -- refused during the gesture (WEAPON_MOVE_OFF_DISABLE in the beta)
-local DRAW = { 1, 1 }                       -- the draw with the _WpOnBoostAction window
-local CHORD_WAIT = 0.12    -- seconds to hold back the camera button's lock-on, in case the other chord button follows
-local GESTURE_SOUND = { boost_on = 2210627607, boost_failed = 1025126091 } -- trigger ids from the motions' sound tracks
-local GESTURE_FADE = 80 -- a moving hunter drops the gesture from this frame (_OverwriteMovingBlendRate_3)
+local DRAW_PRESS = core.enum("app.PlayerCommand.TYPE", "WEAPON_ON")
+local MOVING_DRAW_PRESS = core.enum("app.PlayerCommand.TYPE", "WEAPON_MOVE_ON")
+local CIRCLE = core.enum("app.PlayerCommand.TYPE", "ATTACK_01")
+local HELD_R1 = core.enum("app.PlayerCommand.TYPE", "KEEP_ATTACK_SP_B")
 
--- Sheathed common actions: idle, walk, run, dash, stops and turns.
--- ponytail: the beta has these rows on the sub action cNothing, for any base action.
-local SHEATHED_PLAIN = { [1] = true }
+local DASH_SHEATHES = {
+    core.enum("app.PlayerCommand.TYPE", "WEAPON_OFF_DASH"),
+    core.enum("app.PlayerCommand.TYPE", "WEAPON_MOVE_OFF_DASH"),
+}
 
-for index = 7, 15 do
-    SHEATHED_PLAIN[index] = true
+local DASH_SHEATHE = 3 -- the judge's results from here on are the dash sheathes (cWpOffJudge.RESULT DASH_NEUTRAL)
+local SHEATHE_REQUEST = core.enum("app.WeaponDef.CONTINUE_FLAG", "REQUEST_WP_OFF")
+local LAYER_SUB = core.enum("app.AppActionDef.LAYER", "SUB")
+local ACTION_ID = sdk.find_type_definition("ace.ACTION_ID")
+local LAG_TIME = 0x30 -- cLaggedKey.LagParam._LagTime
+local MOUSE_STYLE = core.enum("app.InputDef.DEVICE_STYLE", "MOUSE_KEYBOARD")
+local MONGOLIAN_STYLE = core.enum("app.InputDef.DEVICE_STYLE", "MONGOLIAN")
+local SWORD_AND_SHIELD = core.enum("app.WeaponDef.TYPE", "SHORT_SWORD")
+local GREAT_SWORD = core.enum("app.WeaponDef.TYPE", "LONG_SWORD")
+local LONG_SWORD = core.enum("app.WeaponDef.TYPE", "TACHI")
+local INSECT_GLAIVE = core.enum("app.WeaponDef.TYPE", "ROD")
+local HEAVY_BOWGUN = core.enum("app.WeaponDef.TYPE", "HEAVY_BOWGUN")
+local LIGHT_BOWGUN = core.enum("app.WeaponDef.TYPE", "LIGHT_BOWGUN")
+local KEY_ATTACK_00 = core.enum("app.PlayerKey.PAD", "ATTACK_00")
+local KEY_ATTACK_01 = core.enum("app.PlayerKey.PAD", "ATTACK_01")
+local KEY_ATTACK_SP = core.enum("app.PlayerKey.PAD", "ATTACK_SP")
+local KEY_ATTACK_SP_B = core.enum("app.PlayerKey.PAD", "ATTACK_SP_B")
+local KEY_DODGE = core.enum("app.PlayerKey.PAD", "DODGE")
+local KEY_AIM = core.enum("app.PlayerKey.PAD", "AIM")
+local KEY_WEAPON_SP_ON = core.enum("app.PlayerKey.PAD", "WEAPON_SP_ON")
+local KEY_WEAPON_OFF = core.enum("app.PlayerKey.PAD", "WEAPON_OFF")
+local KEY_DASH = core.enum("app.PlayerKey.PAD", "DASH")
+local KEY_SIT = core.enum("app.PlayerKey.PAD", "SIT")
+local KEY_CAMERA_LOCK = core.enum("app.PlayerKey.PAD", "CAMERA_LOCK_CHANGE")
+local KEY_SLINGER = core.enum("app.PlayerKey.PAD", "SLINGER_SHOOT")
+local KEY_DRAWN_SLINGER = core.enum("app.PlayerKey.PAD", "WP_ON_SLINGER_SHOOT")
+local MKB_DRAW = core.enum("app.PlayerKey.MKB", "WEAPON_ON")
+
+local MKB_BOOST_ACTION = { -- the keys the Boost Action key presses with mouse and keyboard
+    attack_00 = core.enum("app.PlayerKey.MKB", "ATTACK_00"),
+    draw = MKB_DRAW,
+    attack_01 = core.enum("app.PlayerKey.MKB", "ATTACK_01"),
+    attack_sp_b = core.enum("app.PlayerKey.MKB", "ATTACK_SP_B"),
+}
+
+local MASKED = { -- commands the beta resets after a Boost on (applyButtonMaskForCharacter)
+    core.enum("app.PlayerCommand.TYPE", "WP_ON_SLINGER_SHOOT"),
+    core.enum("app.PlayerCommand.TYPE", "WEAPON_OFF_DASH"),
+    core.enum("app.PlayerCommand.TYPE", "WEAPON_MOVE_OFF_DASH"),
+}
+
+-- The base game's commands after L3 + R3 in the beta's conflict group 5. The lock-on has its own rule, see kit.lock_on.
+-- WP_ON_ACTIVE_SKILL is in the group too, but updateCommand reaches it earlier through group 0.
+local BELOW_TOGGLE = {
+    core.enum("app.PlayerCommand.TYPE", "WP_ON_SLINGER_SHOOT"),
+    core.enum("app.PlayerCommand.TYPE", "AIM_ATTACK_00_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "AIM_ATTACK_01_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "KEEP_ATTACK_SP_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "AIM_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "KEEP_AIM_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "ATTACK_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "KEEP_ATTACK_SP_B"),
+    core.enum("app.PlayerCommand.TYPE", "WEAPON_OFF_DASH"),
+    core.enum("app.PlayerCommand.TYPE", "WEAPON_MOVE_OFF_DASH"),
+}
+
+-- Below BOOST_ACTION_SINGLE in the beta's conflict groups (playercommandlist). The lock-on has its own rule (lock_on).
+local BELOW_CHORD = {}
+
+for _, name in ipairs({ "WP_ON_ACTIVE_SKILL", "ATTACK_SP_00_01", "ATTACK_SP_02", "DODGE_ATTACK_03", "DODGE_NEUTRAL",
+    "SQUAT", "DODGE_FRONT", "DODGE_BACK", "DODGE_LEFT", "DODGE_RIGHT", "DODGE", "WEAPON_MOVE_OFF", "WEAPON_OFF",
+    "WEAPON_SP_ON", "ATTACK_SP_00", "ATTACK_SP_01", "AIM_SP", "KEEP_AIM_SP", "ATTACK_SP_NAUTRAL", "ATTACK_SP_FRONT",
+    "ATTACK_SP_BACK", "ATTACK_SP_LEFT", "ATTACK_SP_RIGHT", "ATTACK_SP_LSTICK", "ATTACK_SP", "ATTACK_00_01_FRONT",
+    "ATTACK_00_01_LSTICK", "ATTACK_00_01", "ATTACK_00_NAUTRAL", "ATTACK_00_FRONT", "ATTACK_00_BACK", "ATTACK_00_LEFT",
+    "ATTACK_00_RIGHT", "ATTACK_00_LSTICK", "ATTACK_00", "ATTACK_00_DELAY", "ATTACK_01_NAUTRAL", "ATTACK_01_FRONT",
+    "ATTACK_01_BACK", "ATTACK_01_LEFT", "ATTACK_01_RIGHT", "ATTACK_01_LSTICK", "ATTACK_01", "ATTACK_01_DELAY",
+    "WP_ON_SLINGER_SHOOT", "AIM_ATTACK_00_SP_B", "AIM_ATTACK_01_SP_B", "KEEP_ATTACK_SP_SP_B", "AIM_SP_B",
+    "KEEP_AIM_SP_B", "ATTACK_SP_B", "KEEP_ATTACK_SP_B", "WEAPON_MOVE_OFF_DASH", "WEAPON_OFF_DASH" }) do
+    BELOW_CHORD[#BELOW_CHORD + 1] = core.enum("app.PlayerCommand.TYPE", name)
+end
+
+local BELOW_PAIR = { -- below ATTACK_00_01, see kit.pair_hides
+    core.enum("app.PlayerCommand.TYPE", "ATTACK_00"),
+    core.enum("app.PlayerCommand.TYPE", "ATTACK_00_DELAY"),
+    core.enum("app.PlayerCommand.TYPE", "ATTACK_01"),
+    core.enum("app.PlayerCommand.TYPE", "ATTACK_01_DELAY"),
+}
+
+-- The drawn slinger leads these in the beta's conflict group (playercommandlist group 5), the base game has it in none
+local DRAWN_SLINGER = core.enum("app.PlayerCommand.TYPE", "WP_ON_SLINGER_SHOOT")
+local BELOW_SLINGER = {}
+
+for _, name in ipairs({ "AIM_ATTACK_00_SP_B", "AIM_ATTACK_01_SP_B", "KEEP_ATTACK_SP_SP_B", "AIM_SP_B", "KEEP_AIM_SP_B",
+    "ATTACK_SP_B", "KEEP_ATTACK_SP_B", "WEAPON_MOVE_OFF_DASH", "WEAPON_OFF_DASH" }) do
+    BELOW_SLINGER[#BELOW_SLINGER + 1] = core.enum("app.PlayerCommand.TYPE", name)
+end
+
+-- The cancel index of those rows. On foot the beta's is 48 with the group All_IgnoreBaseMove: the base game has no 48,
+-- so its last, unused one stands in. On the Seikret none is set, which reads as index 0 (IDLE) without a group.
+-- `draw`: the beta's HunterCommonCancel.CancelIndex_WpOn (static 0x15f3ac38), which the base game lacks.
+local cancel_indexes
+
+local function cancel_index(row)
+    if not cancel_indexes then
+        local type = sdk.find_type_definition("app.ACTION_CANCEL_INDEX")
+        local foot, ride = ValueType.new(type), ValueType.new(type)
+        local group = core.enum("app.motion_track.HunterCommonCancel.GROUP_BIT", "All_IgnoreBaseMove")
+        foot:set_field("_CancelIndex", core.enum("app.motion_track.HunterCancelBase", "MaxFlagNum") - 1)
+        foot:set_field("_GroupBit", group)
+
+        local wp_on = core.enum("app.motion_track.HunterCommonCancel.TYPE", "WP_ON")
+        local draw = wp_on ~= nil and ValueType.new(type)
+
+        if draw then
+            draw:set_field("_CancelIndex", wp_on)
+            draw:set_field("_GroupBit", group)
+        end
+
+        cancel_indexes = { foot = foot, ride = ride, draw = draw }
+    end
+
+    return cancel_indexes[row]
+end
+
+-- A cancel index of the game by the name of its constant: whether its pre-cancel and its cancel window are open.
+local weapon_indexes = {}
+
+local function game_window(p, name)
+    local index = weapon_indexes[name]
+
+    if not index then
+        local constant = sdk.find_type_definition("app.motion_track.WpCancelBase"):get_field(name):get_data(nil)
+        index = ValueType.new(sdk.find_type_definition("app.ACTION_CANCEL_INDEX"))
+
+        for _, field in ipairs({ "_ActionLayer", "_CancelIndex", "_MotionSequenceID", "_GroupBit" }) do
+            index:set_field(field, constant:get_field(field))
+        end
+
+        weapon_indexes[name] = index
+    end
+
+    return p.hunter:call(API.cancel_pre, index) == true, p.hunter:call(API.cancel_open, index, false) == true
+end
+
+local function base_action(p)
+    local action = p.hunter:call(core.API.base_controller):call(core.API.action_object)
+    return action and action:get_type_definition():is_a("app.cHunterBaseActionBase") and action or nil
+end
+
+-- The catalog's app.user_data.PlayerGlobalParam, and the catalog.
+local function global_param()
+    local players = sdk.get_managed_singleton("app.PlayerManager")
+    local catalog = players and players:call(API.catalog)
+    local global = catalog and catalog:call(API.global_param)
+    return global and global:get_type_definition():is_a("app.user_data.PlayerGlobalParam") and global or nil, catalog
+end
+
+-- Pre-cancel and cancel window `name` at `frame`.
+function kit.window(cancel, name, frame)
+    return kit.in_window(cancel, "Pre_" .. name, frame), kit.in_window(cancel, name, frame)
 end
 
 -- { name = true, ... }
@@ -71,14 +311,17 @@ function kit.set(...)
     return out
 end
 
-function kit.in_window(windows, flag, frame)
+-- `filters`: the sequence filters that are on (bit + 32 * page), for windows of tracks behind them. Without it only
+-- BoostEnabled counts.
+function kit.in_window(windows, flag, frame, filters)
     local list = windows and windows[flag]
     if not list then
         return false
     end
 
     for _, w in ipairs(list) do
-        if frame >= w[1] and frame <= w[2] then
+        if frame >= w[1] and frame <= w[2]
+            and (w.when == nil and w.unless == nil or core.met(w, filters or { [kit.BOOSTED] = boost.active })) then
             return true
         end
     end
@@ -236,6 +479,18 @@ function kit.not_ours(p, work)
     return character ~= nil and character:get_address() ~= p.hunter:get_address()
 end
 
+-- The command result of a table command's first argument: on(command) for this frame's presses, and the result.
+-- `accepted`: only the presses whose cancel window is open.
+function kit.commands(work, accepted)
+    local context = sdk.to_managed_object(work):call(API.work_context)
+    local result = context and context:call(API.command_result)
+    local now = result and result:get_field(accepted and "_CommandResultCancel" or "_CommandResultNormal")
+
+    return function(command)
+        return now ~= nil and now:call(API.bit_on, command) == true
+    end, result
+end
+
 function kit.mark(p, at, upcoming)
     local context = API.context and p.hunter:call(API.context)
     local arg = context and (upcoming and API.next_arg and context:call(API.next_arg)
@@ -272,6 +527,50 @@ function kit.angle_to(p, way)
     end
 
     return angle
+end
+
+local queued = { actions = {}, handling = {} } -- what the rules leave to the hunter's update
+
+local function queue(stage, fn)
+    if kit.deciding then
+        table.insert(queued[stage], fn)
+    else
+        fn()
+    end
+end
+
+-- Runs `fn` after the actions' update, or now outside the rules. The beta does it there, after the command table, so the
+-- table sees it in the next frame.
+function kit.in_update(fn)
+    queue("actions", fn)
+end
+
+-- The same for the weapon's updateBoost, which comes after the actions' update and before its doUpdate (beta 0x2df394).
+function kit.in_handling(fn)
+    queue("handling", fn)
+end
+
+local function run(stage)
+    local list = queued[stage]
+    queued[stage] = {}
+
+    for _, fn in ipairs(list) do
+        fn()
+    end
+end
+
+-- From the weapons' update hooks, and after the motions where that did not run. `stage`: "actions" or "handling", both
+-- if nil. Call it after the requests of the hook: the bracer opens on a request before the motions.
+function kit.updated(stage)
+    if stage ~= "handling" then
+        run("actions")
+    end
+
+    if stage ~= "actions" then
+        run("handling")
+    end
+
+    core.guard("bracer motion", bracer.switched)
 end
 
 -- Boost on with the chord. If Boost is already on, this spends gauge to extend it. The effect restarts either way.
@@ -448,17 +747,209 @@ function kit.sub_rate(p, sub, rate)
     end
 end
 
+-- One update of an L3 + R3 press. The same as step_press, except that the report of a pair stays on
+-- (cPlayerCommandChecker_2Trigger.success, beta 0x11525b0). Returns the command's Normal and Cancel result, and if it
+-- is over.
+local function step_toggle(press, section, reported)
+    if press.section == 0 then
+        return reported, false, reported
+    elseif press.section == 2 then
+        if not reported or not press.moved or section == 2 then
+            return reported, reported, reported
+        elseif section == 0 then
+            return true, false, true
+        end
+
+        press.section, press.done = 1, true
+        return false, false, false
+    end
+
+    if section == 2 then
+        press.opened = true
+        local taken = reported or press.done == true
+        return taken, taken, taken
+    elseif section == 0 and press.moved then
+        return true, false, true
+    elseif not reported then
+        return false, false, section == 0 and not press.opened
+    end
+
+    press.done = true
+    return true, press.opened == true, press.opened == true
+end
+
+local toggle_from -- when the first pad button of the Boost on chord went down
+
+-- L3 + R3 or the key. The second button has to go down within the first one's delay
+-- (cPlayerCommandChecker_2Trigger.push, beta 0x5491c40).
+local function toggle_pressed()
+    local pad = core.cfg.pad_boost_toggle or 0
+
+    if not core.pressed("boost_toggle") then
+        return false
+    elseif pad == 0 or (core.buttons or 0) & pad ~= pad then
+        return true
+    end
+
+    local since = os.clock() - (toggle_from or os.clock())
+    return since == 0 or since < (kit.boost_lag or 0)
+end
+
+-- Commands whose presses the script keeps for a window: the button, the second button of a pair, the held one. `as` is
+-- the base game's command on the same button. `new` ones the base game does not have.
+local PRESSES = {
+    ATTACK_00 = { KEY_ATTACK_00 },
+    ATTACK_00_DELAY = { KEY_ATTACK_00, as = "ATTACK_00" },
+    ATTACK_01 = { KEY_ATTACK_01 },
+    ATTACK_01_DELAY = { KEY_ATTACK_01, as = "ATTACK_01" },
+    ATTACK_00_01 = { KEY_ATTACK_00, KEY_ATTACK_01 },
+    ATTACK_SP = { KEY_ATTACK_SP },
+    ATTACK_SP_00 = { KEY_ATTACK_00, held = KEY_ATTACK_SP },
+    ATTACK_SP_02 = { KEY_DODGE, held = KEY_ATTACK_SP },
+    AIM_SP_B = { KEY_ATTACK_SP_B, held = KEY_AIM },
+    DODGE = { KEY_DODGE },
+    WEAPON_OFF = { KEY_WEAPON_OFF },
+    WEAPON_MOVE_OFF = { KEY_WEAPON_OFF },
+    WEAPON_OFF_DASH = { KEY_DASH },
+    WEAPON_MOVE_OFF_DASH = { KEY_DASH },
+    WP_ON_SLINGER_SHOOT = { KEY_DRAWN_SLINGER },
+    BOOST_ACTION_SINGLE = { KEY_ATTACK_00, KEY_ATTACK_01, held = KEY_ATTACK_SP_B, new = true },
+    BOOST_GUARD = { KEY_ATTACK_SP_B, held = KEY_ATTACK_SP, new = true },
+}
+
+-- From this frame's command update, by command: `pushed` when the buttons went down, `waiting` while a key's delay runs,
+-- `reported` (new commands only) when it is over.
+local presses = { now = {}, next = {}, started = {}, entered = false }
+local NOTHING = {}
+
+function kit.press(command)
+    return presses.now[command] or NOTHING
+end
+
+-- One update of a kept press, like cPlayerCommandInput.updateSuccess (base game 0x97044e0). `section` is 2 in the
+-- cancel window, 1 in the pre-cancel window, else 0. Returns true when the move starts and false to drop the press.
+local function step_press(press, section, reported, waiting)
+    if not reported and not waiting and not press.done then
+        return false -- another command took the buttons
+    end
+
+    if press.section == 2 then
+        if not reported then
+            return nil
+        elseif not press.moved or section == 2 then
+            return true -- also if the window has closed since the press
+        elseif section == 0 then
+            return false
+        end
+
+        press.section, press.done = 1, true
+        return nil
+    end
+
+    if section == 0 and (press.moved or not press.opened) then
+        return false
+    elseif (section == 2 and (reported or press.done)) or (reported and press.opened) then
+        return true
+    end
+
+    press.opened = press.opened or section == 2
+    press.done = press.done or reported
+    return nil
+end
+
+-- frame, timer, on: the beta's hunter flags WP_ON_SLINGER_SHOOT_DISABLE and WEAPON_MOVE_OFF_DISABLE, raised by a Boost
+-- action or gesture for the frame after it starts (cBoostBase.doEnter, beta 0xdc2cb0). toggle, chord, slinger: this frame
+-- the Boost on, the Boost Action chord or the drawn slinger hides the commands below it.
+local masked = { frame = nil, timer = nil, from = nil, on = false, toggle = false, chord = false, pair = false,
+    slinger = false }
+
+local STANCES = { "cIdle", "cMove", "cMoveStop", "cMoveTurn", "cAimIdle", "cAimWalk", "cAimWalkStop" }
+local SHEATHES = { "cWpOff", "cWpMoveOff", "cWpDodgeOff" }
+local GESTURE_SOUND = { boost_on = 2210627607, boost_failed = 1025126091 } -- trigger ids from the motions' sound tracks
+local GESTURE_FADE = 80 -- a moving hunter drops the gesture from this frame (_OverwriteMovingBlendRate_3)
+
+-- Sheathed common actions: idle, walk, run, dash, stops and turns.
+-- ponytail: the beta has these rows on the sub action cNothing, for any base action.
+local SHEATHED_PLAIN = { [1] = true }
+
+-- Actions whose sheathe row takes the Boost Action chord (cWpOffJudge.executePrepareAction, beta 0xfb21b0) without a row
+-- that starts one: the chord hides the commands below it and waits for the next action.
+local KEEPS_CHORD = { "cFall", "cJump", "cStepUpCancelJump", "cWallDashSlipDown", "cWallDashToFallSlash",
+    "cKabutowariRunUpJump", "cAirStepUp1", "cAirStepUp2", "cAirStepUp3", "cASkill004Dodge", "cSlingerShoot", "cKick",
+    "cCloseMove", "cGuardReaction_Block", "cBlockEnd", "cAimEnd" }
+
+-- The game's own rows that can come after one of the script's in the beta's tables, see parts.claim.
+local BELOW = {
+    walk = "cIdle cIdleTurn cMove cMoveStop cMoveTurn cAimWalk cAimWalkStop",
+    step = "cStepUp0 cStepUp1 cStepUp1_2 cStepUp2 cStepUp3 cStepUpWallDash",
+    dodge = "cDodge cDodgeFront cDodgeBack cDodgeLeft cDodgeRight",
+    sheathe = "cWpOff cWpMoveOff",
+    slinger = "cSlingerShoot",
+    whetstone = "cUseItemToishi",
+    aim = "cAimIdle",
+    guard = "cGuard",
+    fall = "cFall",
+}
+
+local SHEATHED_DODGES = { -- out of the Special Sheathe
+    core.enum("app.PlayerCommonAction.ID", "Dodge"),
+    core.enum("app.PlayerCommonAction.ID", "ESCAPE_DODGE"),
+    core.enum("app.PlayerCommonAction.ID", "Sliding"),
+}
+
+local kind_sets = {}
+
+-- "walk dodge" -> { walk = true, dodge = true }
+local function kind_set(text)
+    if not kind_sets[text] then
+        kind_sets[text] = {}
+
+        for kind in text:gmatch("%a+") do
+            kind_sets[text][kind] = true
+        end
+    end
+
+    return kind_sets[text]
+end
+
+local WHETSTONE = core.enum("app.HunterDef.ITEM_ACTION_TYPE", "TOISHI")
+local MANTLE = core.enum("app.HunterDef.ITEM_ACTION_TYPE", "MANTLE")
+local NEVER_SHEATHES = core.enum("app.ItemDef.ID", "ITEM_0123") -- left out by the judge (base game 0x9af0001)
+local USABLE = core.enum("app.GUIManager.ItemStatus", "ENABLE")
+local AIM_START = 1009 -- sub action cAimStart
+local ON_FOOT = core.enum("app.CharacterDef.STAND_STATE", "GROUND")
+local NO_GRAVITY = core.enum("app.CharacterDef.CONTINUE_FLAG", "ZERO_GRAVITY")
+local NO_STAND_FALL = core.enum("app.HunterDef.CONTINUE_FLAG", "DISABLE_STAND_FALL")
+local EAT_MEAT = core.enum("app.HunterDef.ITEM_ACTION_TYPE", "EAT_MEAT")
+local TABLET = core.enum("app.HunterDef.ITEM_ACTION_TYPE", "TABLET")
+
+-- slinger ammo the drawn shot does not take
+local NO_SHOT = {
+    [core.enum("app.HunterDef.SLINGER_AMMO_TYPE", "NONE")] = true,
+    [core.enum("app.HunterDef.SLINGER_AMMO_TYPE", "CAPTURE_NET")] = true,
+    [core.enum("app.HunterDef.SLINGER_AMMO_TYPE", "EXEMOTE00_10")] = true,
+}
+
 -- The parts that belong to one weapon. `wp` is its module table, `data` its data table, and
 -- spec = {
 --     tracks = fn(p) -> entry, cancel windows, flags of the current motion,
 --     upper = { boost_on = id, ... }: upper body versions of the gesture motions, the full body ones are one id lower,
 --     sounds = { boost_on = { frame, trigger id }, ... }: the gestures' sounds,
+--     action = name of the weapon's Boost Action in its move table,
 --     trigger = fn(p) -> true if the chord was used as a Boost Trigger (optional),
 --     recovery = fn(p) -> true if the gesture may cut the current action short (optional),
+--     hosted = fn(p) -> true once the motion of the hosted move plays,
+--     after_trigger = fn(p) -> true while the current action follows its Boost Trigger, the beta's weapon flag
+--         BOOST_PASSIVE_SUCCESS (optional),
 -- }
 function kit.new(wp, data, spec)
     local parts = {}
-    local held_toggle, toggle_was
+    local asked = {} -- by command: the last frame it was asked for
+    wp.kept = {} -- by command: the press that waits for its window or its key's delay
+
+    function parts.entry(p)
+        return (spec.tracks(p))
+    end
 
     function parts.on_action(p, ...)
         for _, class in ipairs({ ... }) do
@@ -471,86 +962,429 @@ function kit.new(wp, data, spec)
         return false
     end
 
-    -- The beta's Boost commands, using the base game commands on the same buttons.
-    function parts.chord(p)
-        -- Boost Action: hold ATTACK_SP_B and press ATTACK_00 + ATTACK_01, or the single keyboard key.
-        if (core.keep(p, "KEEP_ATTACK_SP_B") and core.command(p, "ATTACK_00_01")) or core.pressed("boost_action") then
-            return true
-        end
-
-        -- ponytail: Focus Mode reports the held button as the Focus Strike, so the default pad buttons are checked too
-        -- (R1 held, Triangle + Circle). Remapped pads only work through the commands.
-        local now, before = core.buttons or 0, wp.buttons or 0
-        return now & 1024 ~= 0 and now & 144 == 144 and before & 144 ~= 144
+    -- The standing Boost on or failed gesture, which plays on the base layer.
+    local function standing_gesture()
+        local host = wp.host
+        return host and (host.name == "boost_on" or host.name == "boost_failed") and host or nil
     end
 
-    function parts.trigger_input(p)
-        -- BOOST_TRIGGER is the same button as ATTACK_SP_B. With ATTACK_SP held, the game only reports the pair.
-        return core.command(p, "ATTACK_SP_B") or wp.trigger_edge == true
+    -- True from the frame after a drawn gesture started, when the beta's gesture action has raised its flags. `name`:
+    -- only for that gesture.
+    function parts.gesturing(name)
+        local g = wp.gesture or standing_gesture()
+        return g ~= nil and (g.born or 0) < kit.frame and (name == nil or g.name == name)
+    end
+
+    -- True while the beta's cancel index of `flag` is open. `_All` and `_All_IgnoreMove` of the motion open all of them
+    -- (data.group_windows), so only ask for a move the current action has a row for.
+    function parts.open(p, cancel, flag)
+        return kit.in_window(cancel, flag, p.frame)
+            or kit.in_window(data.group_windows.open[p.bank], p.motion_id, p.frame)
+    end
+
+    -- The same for its pre-cancel window, where a press is kept until the index opens.
+    function parts.pre_open(p, cancel, flag)
+        return kit.in_window(cancel, "Pre_" .. flag, p.frame)
+            or kit.in_window(data.group_windows.pre[p.bank], p.motion_id, p.frame)
+    end
+
+    -- True when a press of `command` starts its move. The window counts from the moment the button goes down, the press
+    -- once the key's delay is over. Ask once in every frame the action has the move.
+    function parts.taken(p, command, pre, open)
+        local input, press = kit.press(command), wp.kept[command]
+        local section = open and 2 or pre and 1 or 0
+
+        if asked[command] ~= kit.frame - 1 then
+            press = nil
+        end
+
+        asked[command] = kit.frame
+
+        if press and kit.entered then
+            press.moved = true -- cPlayerCommandInput.onActionChanged
+        end
+
+        if not press and input.pushed and section > 0 then
+            press = { section = section }
+        end
+
+        local started = nil
+
+        if press then
+            local reported = input.reported or core.command(p, PRESSES[command].as or command)
+            started = step_press(press, section, reported, input.waiting)
+        end
+
+        wp.kept[command] = started == nil and press or nil
+        return started == true
+    end
+
+    -- The Boost Action chord (BOOST_ACTION_SINGLE) or its keyboard key, which has no delay.
+    local function chord_taken(p, pre, open)
+        if asked.BOOST_ACTION_SINGLE == kit.frame then
+            return false
+        end
+
+        local taken = parts.taken(p, "BOOST_ACTION_SINGLE", pre, open)
+
+        if not boost.available("BOOST") then
+            -- the beta resets both commands while Boost could not turn on (applyButtonMaskForCharacter 0x17c25a)
+            wp.kept.BOOST_ACTION_SINGLE, taken = nil, false
+        elseif core.pressed("boost_action") then
+            taken = taken or open
+
+            if pre and not open then
+                wp.kept.BOOST_ACTION_SINGLE = { section = 1, done = true }
+            end
+        end
+
+        wp.latched = wp.kept.BOOST_ACTION_SINGLE ~= nil
+        return taken
+    end
+
+    -- True in the frame the chord or its key is reported, in any window.
+    function parts.chord()
+        return boost.available("BOOST")
+            and (kit.press("BOOST_ACTION_SINGLE").reported == true or core.pressed("boost_action"))
+    end
+
+    -- BOOST_TRIGGER and BOOST_GUARD_BLOCK_ON: ATTACK_SP_B's button on a key of its own, which has no delay.
+    function parts.trigger_input()
+        return wp.trigger_edge == true and wp.trigger_frame == kit.frame -- read again in the hunter's update
+    end
+
+    -- Pre-cancel and cancel window of the Boost Action chord in the current action, and whether it starts the move.
+    local function action_windows(p, cancel)
+        if wp.host and not standing_gesture() then -- a hosted move has the windows of its own motion
+            local pre, open = kit.window(cancel, "BoostAction", p.frame)
+            return pre, open, true
+        end
+
+        local starts = data.boost_action_rows[p.category * 1000 + p.index] ~= nil
+
+        if starts or parts.on_action(p, table.unpack(KEEPS_CHORD)) then
+            return parts.pre_open(p, cancel, "BoostAction"), parts.open(p, cancel, "BoostAction"), starts
+        end
+
+        return false, false, false
+    end
+
+    -- What is below the hunter: app.cGroundInfo, nil while he stands on it.
+    local function ground_below(p)
+        local ground = p.hunter:get_field("_GroundInfo")
+        return ground and ground:get_type_definition():is_a("app.cGroundInfo")
+            and p.hunter:get_field("<Landed>k__BackingField") ~= true and ground or nil
+    end
+
+    -- The rows below the Boost Action's in the beta's table of the current action, for parts.claim.
+    function parts.below_boost(p)
+        return data.below_boost_action[p.category * 1000 + p.index] or ""
+    end
+
+    -- Close to the ground in a fall the beta's judge refuses the dash sheathes, and every sheathe once the chord was
+    -- pressed, which then starts the Boost Action on landing (cWpOffJudge::judge, beta 0xfb2626 to 0xfb2972).
+    function parts.sheathe_held()
+        return wp.near_ground == true, wp.air_chord == kit.actions
+    end
+
+    function parts.near_ground(p)
+        local _, cancel = spec.tracks(p)
+        local pre, open = action_windows(p, cancel)
+        wp.near_ground = false
+
+        if not pre and not open then
+            wp.air_chord = nil
+            return
+        end
+
+        local ground, gravity = ground_below(p), p.hunter:get_field("_GravityController")
+
+        if not ground or ground:get_field("Contact") ~= true or not gravity
+            or not gravity:get_type_definition():is_a("ace.cVelocityController") then
+            return
+        end
+
+        wp.near_ground = gravity:get_field("_Velocity").y < common.air_sheathe.speed
+            and core.position(p.hunter).y - ground:get_field("Pos").y < common.air_sheathe.height
+
+        if wp.near_ground and parts.chord() then
+            wp.air_chord = kit.actions
+        end
     end
 
     -- Boost Action from idle, moving and Focus Mode, which the beta always allows (the Focus Mode motions are not in
     -- the exported tables). Returns true if it should start.
     function parts.boost_idle(p, cancel)
-        -- Sheathed, keyboard key: request the draw and remember the key for the draw's Boost Action window.
-        if not wp.host and not p.drawn and p.category == 0 and SHEATHED_PLAIN[p.index] and core.pressed("boost_action") then
-            if boost.available("ACTION") and core.request_action(p.hunter, DRAW[1], DRAW[2]) then
-                wp.draw_boost = os.clock() + 1.0
-            end
+        return not wp.host and not cancel and p.drawn and parts.on_action(p, table.unpack(STANCES))
+            and chord_taken(p, false, true) and boost.available("ACTION")
+    end
 
-            return false
-        end
-
-        return not wp.host and not cancel and p.drawn and parts.chord(p) and boost.available("ACTION")
-            and parts.on_action(p, "cIdle", "cMove", "cMoveStop", "cMoveTurn", "cAimIdle", "cAimWalk", "cAimWalkStop")
+    -- The sheathes look at the held buttons, not at a press: ATTACK_SP_B and both attack buttons, those not longer than
+    -- key_lag.sheathe_hold (cWpOffCancelBoostAction, beta 0x101de90).
+    local function sheathe_hold(p, cancel)
+        return not wp.host and wp.pair_held ~= nil and wp.pair_held < common.key_lag.sheathe_hold
+            and core.keep(p, "KEEP_ATTACK_SP_B") and parts.on_action(p, table.unpack(SHEATHES))
+            and parts.open(p, cancel, "BoostAction")
     end
 
     -- Boost Action from the current motion's windows. Returns true if it should start.
     function parts.boost_window(p, cancel, flags)
-        local frame = p.frame
-        -- Right after a draw there is no cancel window, only the draw motion's _WpOnBoostAction track, with ATTACK_00,
-        -- ATTACK_SP_B and ATTACK_01 held.
-        local key = wp.draw_boost ~= nil and os.clock() < wp.draw_boost
-
         -- Right after a draw there is no cancel window, only the draw motion's _WpOnBoostAction track, with ATTACK_00,
         -- ATTACK_SP_B and ATTACK_01 held, or the keyboard key.
-        if not wp.host and kit.in_window(flags, "Basic02_WpOnBoostAction", frame) and boost.available("ACTION")
-            and (key or (core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_SP_B") and core.keep(p, "KEEP_ATTACK_01"))) then
-            wp.draw_boost = nil
+        if not wp.host and kit.in_window(flags, "Basic02_WpOnBoostAction", p.frame) and boost.available("ACTION")
+            and (core.held("boost_action") or (core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_SP_B")
+                and core.keep(p, "KEEP_ATTACK_01"))) then
             return true
         end
 
-        local pre, open = kit.in_window(cancel, "Pre_BoostAction", frame), kit.in_window(cancel, "BoostAction", frame)
-
-        -- buffered in the pre-cancel window, starts in the cancel window
-        if parts.chord(p) and (pre or open) then
-            wp.latched = true
-        elseif not pre and not open then
-            wp.latched = false
+        if sheathe_hold(p, cancel) and boost.available("ACTION") then
+            return true
         end
 
-        if wp.latched and open then
-            wp.latched = false
-            return boost.available("ACTION")
+        local pre, open, starts = action_windows(p, cancel)
+        return chord_taken(p, pre, open) and starts and boost.available("ACTION")
+    end
+
+    -- The chord is first in the beta's conflict groups (updateCommand 0x54cc680): where the action has a row for it, it
+    -- drops the other presses on its buttons, also without enough gauge. Call it after boost_window. Returns true if it
+    -- did.
+    function parts.chord_first(p, cancel)
+        local pre, open = action_windows(p, cancel)
+        local near = pre or open or parts.on_action(p, table.unpack(STANCES))
+
+        if not wp.latched and not (near and kit.press("BOOST_ACTION_SINGLE").pushed) then
+            return false
         end
 
-        return false
+        masked.chord = true
+        return true
+    end
+
+    -- The draw out of a step up (cWpStepOnJudge, beta 0xf70f60): with the chord buffered, the beta starts the Boost
+    -- Action from the sheathed weapon. Returns true to refuse the draw.
+    function parts.step_draw(p, work, drawing)
+        if wp.step_frame == kit.frame then
+            return true
+        end
+
+        local on = kit.commands(work)
+        local press = on(DRAW_PRESS) or on(MOVING_DRAW_PRESS)
+        local chord = kit.press("BOOST_ACTION_SINGLE")
+
+        if press then
+            wp.step_chord = nil
+        end
+
+        if chord.reported or core.pressed("boost_action") then
+            wp.step_chord = kit.actions -- a new action drops the press
+        end
+
+        if not boost.available("BOOST") then
+            wp.step_chord = nil
+        end
+
+        if press or not drawing or wp.step_chord ~= kit.actions or not boost.available("ACTION") then
+            return false
+        end
+
+        wp.step_chord = nil
+
+        if wp.host or not wp.start(p, spec.action) then
+            return false
+        end
+
+        wp.step_frame = kit.frame
+        return true
+    end
+
+    -- Rows the beta's tables of the whetstone and of the Evasion Mantle's dodge have and the base game's lack. Each
+    -- returns the action it asks for, and what else the row does. `use`: the item request, `kind`: the type of an item
+    -- whose button was just pressed.
+    local late = {}
+    local item = {} -- the press the judges keep while only the pre-cancel window is open
+
+    -- cWpOffJudge (base game 0x9aefea0, beta 0xfb2450)
+    function late.sheathe(p, use, kind)
+        local pre, open = game_window(p, "CancelIndex_WpOff")
+        local stay, move = parts.taken(p, "WEAPON_OFF", pre, open), parts.taken(p, "WEAPON_MOVE_OFF", pre, open)
+        local held_stay, held_move = core.command(p, "WEAPON_OFF_DASH"), core.command(p, "WEAPON_MOVE_OFF_DASH")
+        local dash_stay = parts.taken(p, "WEAPON_OFF_DASH", pre, open) or (open and held_stay)
+        local dash_move = parts.taken(p, "WEAPON_MOVE_OFF_DASH", pre, open) or (open and held_move)
+
+        if kind then
+            item.sheathe = kind ~= WHETSTONE and kind ~= MANTLE and use:get_field("ItemID") ~= NEVER_SHEATHES
+        end
+
+        local by_item = item.sheathe == true
+        local forced = p.hunter:call(API.info_holder):get_field("_ForceMoveTarget"):call(API.forced_move) == true
+            or p.hunter:call(API.weapon_flag, SHEATHE_REQUEST) == true
+
+        if by_item or forced then
+            item.sheathe = by_item and pre and not open
+
+            return open and (core.stick(p) and "cWpMoveOff" or "cWpOff") or nil, function()
+                if by_item or kind then
+                    use:set_field("IsWaitingWpOff", true) -- the item is used once the weapon is away
+                end
+            end
+        end
+
+        if parts.gesturing() and not parts.gesturing("boost_off")
+            and (held_stay or held_move or core.keep(p, "KEEP_ATTACK_SP_B")) then
+            return nil
+        elseif core.command(p, "AIM") then
+            dash_stay, dash_move = false, false
+        end
+
+        return (move or dash_move) and "cWpMoveOff" or (stay or dash_stay) and "cWpOff" or nil
+    end
+
+    -- cWpUseItemJudge (beta 0x1310620) and the whetstone's case (0x76bd4c0)
+    function late.whetstone(p, use, kind)
+        local pre, open = game_window(p, "CancelIndex_Item")
+
+        if kind then
+            local id = use:get_field("ItemID")
+            local status = sdk.get_managed_singleton("app.GUIManager"):call(API.item_status, id)
+            item.whetstone = kind == WHETSTONE and status == USABLE and id or nil
+        end
+
+        local id = item.whetstone
+        item.whetstone = pre and not open and id or nil
+
+        return open and id and "cUseItemToishi" or nil, function()
+            local arg = p.hunter:call(API.context):call(API.next_arg)
+            p.hunter:call(API.set_other_item, -1)
+            p.hunter:call(API.set_item, id)
+            arg:call(API.mark_value, 0, id)
+            arg:call(API.mark_value, 1, -1)
+            p.hunter:call(API.no_pickup)
+        end
+    end
+
+    -- cSlingerShootJudge (base game 0x9775f00)
+    function late.slinger(p)
+        local pre, open = game_window(p, "CancelIndex_SlingerShoot")
+        local taken = parts.taken(p, "WP_ON_SLINGER_SHOOT", pre, open)
+        local ammo = p.hunter:call(API.slinger_ammo)
+
+        return taken and open and core.command(p, "AIM") and not NO_SHOT[ammo:call(API.ammo_type)]
+            and ammo:call(API.ammo_emote) ~= true and ammo:call(API.ammo_count) > 0 and "cSlingerShoot" or nil
+    end
+
+    -- cNoGroundToRequestAction (base game 0x9af01a0, beta 0xd2a7f0)
+    function late.fall(p)
+        local hunter, global = p.hunter, global_param()
+        local ground = ground_below(p)
+
+        if not global or not ground or hunter:call(API.stand_state) ~= ON_FOOT
+            or hunter:call(API.character_flag, NO_GRAVITY) == true
+            or hunter:call(API.hunter_flag, NO_STAND_FALL) == true then
+            return nil
+        elseif ground:get_field("Contact") ~= true then
+            return "cFall"
+        end
+
+        local height = global:get_field(hunter:call(API.sand_peak) == true and "_SandPeakFallActionHeight"
+            or "_FallActionHeight")
+        local slope = hunter:get_field("_SlopeInfo"):get_field("<UnderCheckOffsetHeight>k__BackingField")
+        return core.position(hunter).y - ground:get_field("Pos").y >= height + slope and "cFall" or nil
+    end
+
+    -- The aiming stance follows its sub action, which waits for its own window.
+    function late.aim(p)
+        local category, index = core.live_action(p.hunter, true)
+        return category and category * 1000 + index == AIM_START and "cAimIdle" or nil
+    end
+
+    -- Asks for an action from a row the game's table does not have. `below`: the game's rows that come after it.
+    function parts.ask_for(p, class, below)
+        local action = data.actions[class]
+        if not action or not core.request_action(p.hunter, action[1], action[2]) then
+            return false
+        end
+
+        parts.claim(below or "walk step")
+        return true
+    end
+
+    local kinds = {} -- key of BELOW by action
+
+    for kind, names in pairs(BELOW) do
+        for name in names:gmatch("%S+") do
+            local action = data.actions[name]
+            if action then
+                kinds[action[1] * 1000 + action[2]] = kind
+            end
+        end
+    end
+
+    for index = 1, 3 do
+        kinds[SHEATHED_DODGES[index] or -1] = "dodge"
+    end
+
+    -- The script has asked for an action in this frame. The game's table runs after it, reads the same input, and the last
+    -- request wins, so its rows of these kinds are refused until the frame is over. All others come first, as in the beta.
+    function parts.claim(below)
+        wp.asked = { frame = kit.frame, kinds = kind_set(below) }
+    end
+
+    function parts.outranked(category, index)
+        if category == 0 and wp.step_frame == kit.frame then -- the sheathed table goes on behind the refused draw
+            return true
+        end
+
+        local claim = wp.asked
+        return claim ~= nil and claim.frame == kit.frame
+            and claim.kinds[category == 2 and "attack" or kinds[category * 1000 + index]] == true
+    end
+
+    -- `rows`: names of the rows above, in the order of the beta's table. `busy`: a row before them has asked already.
+    -- Returns true if one asks for its action. Call it in every frame of the action, the presses are kept in between.
+    function parts.late_rows(p, rows, busy, below)
+        if not (API.cancel_pre and API.cancel_open and API.info_holder and API.forced_move and API.weapon_flag
+            and API.item_type and API.item_status and API.set_item and API.set_other_item and API.mark_value
+            and API.next_arg and API.no_pickup and API.slinger_ammo and API.ammo_type and API.ammo_count
+            and API.ammo_emote and SHEATHE_REQUEST) then
+            return false
+        end
+
+        if item.frame ~= kit.frame - 1 then
+            item = {}
+        end
+
+        item.frame = kit.frame
+        local use = p.hunter:call(API.info_holder):get_field("_UseItemRequest")
+        if not use or not use:get_type_definition():is_a("app.HunterCharacter.cUseItemRequestInfo") then
+            return false
+        end
+
+        local kind = use:get_field("IsActive") == true and sdk.find_type_definition("app.HunterItemActionTable")
+            :get_method(API.item_type):call(nil, use:get_field("ItemID")) or nil
+        local started = false
+
+        for _, row in ipairs(rows) do
+            local class, also = late[row](p, use, kind)
+
+            if class and not busy and not started and parts.ask_for(p, class, below) then
+                started = true
+
+                if also then
+                    also()
+                end
+            end
+        end
+
+        return started
     end
 
     -- Reads the held buttons of this frame. Call it before the weapon's rules.
     function parts.inputs(p)
         local held = core.keep(p, "KEEP_ATTACK_SP_B") or core.keep(p, "KEEP_ATTACK_SP_SP_B")
-        wp.trigger_edge, wp.trigger_held = held and not wp.trigger_held, held
-        -- from both buttons down until both are released, plus a moment (see camera_commands)
-        local pad = core.cfg.pad_boost_toggle or 0
-        local down = (core.buttons or 0) & pad
-        if pad ~= 0 and (down == pad or (wp.chord and down ~= 0)) then
-            wp.chord = os.clock() + 0.3
-        end
+        wp.trigger_edge, wp.trigger_held, wp.trigger_frame = held and not wp.trigger_held, held, kit.frame
 
-        if wp.chord and os.clock() > wp.chord then
-            wp.chord = nil
-        end
+        local pair = core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_01")
+        wp.pair_held = pair and (wp.pair_held or 0) + (p.seconds or 0) or nil -- seconds
     end
 
     -- When Boost runs out in a plain stance or in a _BoostOff window with the weapon drawn, the hunter plays the Boost
@@ -569,13 +1403,10 @@ function kit.new(wp, data, spec)
     end
 
     -- The gauge flashes if there is not enough for a Boost Action.
-    function parts.ask(p)
-        local asked = parts.chord(p)
-        if asked and not wp.asked then
+    function parts.ask()
+        if parts.chord() then
             boost.input("ACTION")
         end
-
-        wp.asked = asked
     end
 
     -- Sounds of the weapon effects in the motion's tracks. Only the hunter's sound container has them, so the script
@@ -853,97 +1684,757 @@ function kit.new(wp, data, spec)
         end
     end
 
-    -- The dash button is half of the Boost on chord and sheathes the weapon. The beta has WEAPON_MOVE_OFF_DISABLE for
-    -- that. The base game does not, so the sheathe is refused here.
-    function parts.keep_drawn(args)
-        if not wp.no_sheathe or os.clock() > wp.no_sheathe then
-            return
-        end
+    return parts
+end
 
-        local p = core.player
-        if not p or sdk.to_managed_object(args[2]):get_address() ~= p.hunter:get_address() then
-            return
-        end
+-- The beta's draw judge draws nothing when the draw press comes with R1 held and Circle pressed, whatever the gauge: it
+-- returns BOOST_ACTION, which no draw row takes (cWpOnJudge::judge, beta 0x815e47).
+local function boost_chord(work)
+    local on, result = kit.commands(work)
+    return (on(DRAW_PRESS) or on(MOVING_DRAW_PRESS)) and result:call(API.held, HELD_R1) == true and on(CIRCLE)
+end
 
-        local ok, sheathe = pcall(function()
-            if sdk.get_native_field(args[4], ACTION_ID, "_Category") ~= 1 then
-                return false
-            end
+local masking -- the command controller, from the pre to the post updateItemSlider hook
+local dashing -- the controller entity, from the pre to the post updateToggleDash hook
+kit.frame = 0
 
-            local index = sdk.get_native_field(args[4], ACTION_ID, "_Index")
+-- seconds: after a Boost on in the middle of an action, the flags stay on until that action ends or the time runs out
+-- (_CancelConflictedCommandSecond).
+function kit.boost_commands_off(seconds)
+    if seconds then
+        masked.timer, masked.from = seconds, kit.frame + 1
+    else
+        masked.frame = kit.frame + 1
+    end
+end
 
-            for class in SHEATHES:gmatch("%S+") do
-                local id = data.actions[class]
-                if id and id[2] == index then
-                    return true
-                end
-            end
+-- L3 + R3 leads its conflict group: from the press until it is used up, on each frame in one of its windows, the others
+-- are reset (updateCommand, beta 0x54cc769).
+function kit.toggle_hides()
+    masked.toggle = true
+end
 
-            return false
-        end)
+-- Both attack buttons, where only the script has a row for them. Else the game's own rows take the single presses.
+function kit.pair_hides()
+    masked.pair = true
+end
 
-        if ok and sheathe then
-            kit.turned_down = true
-            return sdk.PreHookResult.SKIP_ORIGINAL
+-- An action starts, before its doEnter. A new action ends the timer (doBaseActionEnter, beta 0xa6d520). `key`: its
+-- category * 1000 + index, nil when a move restarts its carrier.
+function kit.action_changed(key)
+    presses.entered = true
+    masked.timer = nil
+    kit.actions = kit.actions + 1
+
+    if kit.current then
+        core.guard("gesture end", kit.current.action_started, key)
+    end
+end
+
+-- Once a frame, before the game's update. The timer counts the hunter's own seconds
+-- (cHunterWeaponHandlingBase.updateBoost, beta 0x2df5b0).
+function kit.tick(p)
+    kit.frame = kit.frame + 1
+    presses.next = {}
+    local timed = false
+
+    if masked.timer and kit.frame >= masked.from then
+        masked.timer = masked.timer - (p.seconds or 0)
+        timed = masked.timer >= 0
+
+        if not timed then
+            masked.timer = nil
         end
     end
 
-    -- The camera button (R3 by default) is the other half of the chord. Before cPlayerCameraCommandOperator updates:
-    -- * during the chord the camera gets nothing from the button, and a pending reset is dropped
-    -- * without the other button, the lock-on toggle waits CHORD_WAIT, then goes through
-    function parts.camera_commands(args)
-        local p = core.player
-        local pad = core.cfg.pad_boost_toggle or 0
-        if not p or kit.current ~= parts or pad == 0 then
+    masked.on = timed or masked.frame == kit.frame
+    masked.toggle, masked.chord, masked.pair, masked.slinger = false, false, false, false
+
+    if (core.buttons or 0) & (core.cfg.pad_boost_toggle or 0) == 0 then
+        toggle_from = nil
+    elseif not toggle_from then
+        toggle_from = os.clock()
+    end
+end
+
+local function is_ours(controller)
+    local p = core.player
+    local owner = controller:get_field("<Character>k__BackingField")
+    return p ~= nil and owner ~= nil and owner:get_address() == p.hunter:get_address()
+end
+
+-- Resets commands of the controller. Held buttons still count as held (cPlayerCommandInput.resetForNext, base 0x9704680).
+local function reset_commands(controller, commands)
+    local holder = controller:get_field("_CommandHolder")
+    local list = holder and holder:get_type_definition():is_a("app.cRuntimePlayerCommandHolder")
+        and holder:get_field("_CommandList")
+
+    for _, command in ipairs(commands) do
+        local input = list and command < list:get_size() and list:get_element(command)
+        if input then
+            input:call(API.command_reset)
+        end
+    end
+end
+
+-- Right after updateItemSlider, like applyButtonMaskForCharacter (beta 0x17c160).
+local function mask_commands(controller)
+    if masked.on and is_ours(controller) then
+        reset_commands(controller, MASKED)
+    end
+end
+
+-- True if the game's command table is about to start the row of one of these commands: pressed or kept, window open.
+function kit.accepted(p, ...)
+    local result = p.hunter:call(API.context):call(API.command_result):get_field("_CommandResultCancel")
+
+    for _, command in ipairs({ ... }) do
+        if result:call(API.bit_on, command) == true then
+            return true
+        end
+    end
+
+    return false
+end
+
+-- Takes commands out of the result the command table is about to read, so that its rows for them do nothing.
+function kit.take_out(p, commands)
+    local result = p.hunter:call(API.context):call(API.command_result)
+    local normal, cancel = result:get_field("_CommandResultNormal"), result:get_field("_CommandResultCancel")
+
+    for _, command in ipairs(commands) do
+        normal:call(API.bit_off, command)
+        cancel:call(API.bit_off, command)
+    end
+end
+
+-- The beta's conflict groups drop what a chord hides while the commands run. Here they have run, and the command table is
+-- about to read their result, so the commands are taken out of it too.
+local function hide_commands(p)
+    -- the first of these lists has all of the second
+    local commands = masked.chord and BELOW_CHORD or masked.toggle and BELOW_TOGGLE or nil
+
+    local sets = { commands or {}, masked.pair and BELOW_PAIR or {}, masked.slinger and BELOW_SLINGER or {} }
+
+    for _, set in ipairs(sets) do
+        if #set > 0 and p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController") then
+            reset_commands(p.commands, set)
+            kit.take_out(p, set)
+        end
+    end
+end
+
+-- While a press of the drawn slinger waits in a window of a row that registers it, the beta resets the commands below it
+-- in its conflict group (updateCommand, beta 0x54cc9ac), the base game has it in no group.
+local function drawn_slinger(p)
+    local holder = p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController")
+        and p.commands:get_field("_CommandHolder")
+    local list = holder and holder:get_type_definition():is_a("app.cRuntimePlayerCommandHolder")
+        and holder:get_field("_CommandList")
+    local input = list and DRAWN_SLINGER < list:get_size() and list:get_element(DRAWN_SLINGER)
+    if not input or input:get_field("<PushToSuccess>k__BackingField") ~= true then
+        return
+    end
+
+    for slot = 0, 1 do -- the full body scan, then the sub layer's
+        local entry = p.commands:call(API.command_index, DRAWN_SLINGER, slot)
+        local index = entry and entry:get_type_definition():is_a("app.cPlayerCommandController.CANCEL_INDEX")
+            and entry:get_field("_CancelIndex")
+
+        if index and index:get_field("_CancelIndex") >= 0 then
+            local watched = entry:get_field("_WatchCancel") == true
+            masked.slinger = watched and (p.hunter:call(API.cancel_open, index, false) == true
+                or p.hunter:call(API.cancel_pre, index) == true)
             return
         end
+    end
+end
 
-        local operator = sdk.to_managed_object(args[2])
-        local now = os.clock()
-        local toggle = operator:get_field("_CommandTarget") == true
+-- The weapon's rules for this frame. `decide`: the weapon's update.
+function kit.decide(decide, p, dt)
+    presses.now, presses.next = presses.next, {}
+    kit.entered, presses.entered = presses.entered, false
+    kit.deciding = true
+    core.guard("weapon", decide, p, dt)
+    kit.deciding = false
 
-        if (core.buttons or 0) & pad == pad or wp.chord then
-            for _, field in ipairs({ "_CommandTarget", "_CommandReset", "_PushResetKey", "_IsReseted" }) do
-                operator:set_field(field, false)
-            end
+    if kit.current then
+        core.guard("near the ground", kit.current.near_ground, p)
+    end
 
-            held_toggle = nil
-        elseif toggle and not toggle_was then
-            held_toggle = now + CHORD_WAIT
-            operator:set_field("_CommandTarget", false)
-        elseif held_toggle and now >= held_toggle then
-            held_toggle = nil
+    if API.command_index and API.cancel_open and API.cancel_pre then
+        core.guard("drawn slinger", drawn_slinger, p)
+    end
+
+    core.guard("command masks", hide_commands, p)
+end
+
+local lagged = {} -- key address -> { key, base game delay, delay written }
+
+local function lag(key, value)
+    if not key or key:get_type_definition():get_full_name() ~= "app.cLaggedKey" then
+        return
+    end
+
+    local at, now = key:get_address(), key:read_float(LAG_TIME)
+    local saved = lagged[at]
+    if not saved then
+        saved = { key = key:add_ref(), base = now }
+        lagged[at] = saved
+    elseif saved.wrote and math.abs(now - saved.wrote) > 0.0001 then
+        saved.base = now -- the base game set the keys again (a new weapon)
+    end
+
+    if math.abs(now - value) > 0.0001 then
+        key:write_float(LAG_TIME, value)
+    end
+
+    saved.wrote = value
+end
+
+local function keys_of(input)
+    local all = input and input:get_type_definition():is_a("ace.cGameInput") and input:get_field("_Keys")
+
+    return function(index)
+        return all and index and index < all:get_size() and all:get_element(index) or nil
+    end
+end
+
+-- Reads the keys in the command update, with the rules of the game's checkers (base 2Trigger 0x496cf70, 1Keep1Trigger
+-- 0x5623130, 1Keep2Trigger 0x5d37180): the buttons of a pair go down within one key delay, in any order.
+local function read_presses(controller)
+    if not is_ours(controller) then
+        return
+    end
+
+    local key_at = keys_of(controller:get_field("_MergedVirtualInput"))
+
+    -- went down in this update, in its delay, down at all
+    local function state(index)
+        local key = key_at(index)
+        if not key or key:get_type_definition():get_full_name() ~= "app.cLaggedKey" then
+            return false, false, false
+        end
+
+        local down, late = key:get_field("_OnTrigger") == true, key:get_field("_OnReserve") == true
+        return down, late, down or late or key:get_field("_On") == true
+    end
+
+    for command, keys in pairs(PRESSES) do
+        local first, first_late = state(keys[1])
+        local second, second_late = first, first_late
+        local hold, hold_late, held = false, false, true
+
+        if keys[2] then
+            second, second_late = state(keys[2])
+        end
+
+        if keys.held then
+            hold, hold_late, held = state(keys.held)
+        end
+
+        local near = (first or first_late) and (second or second_late) and held
+        local pushed = near and (first or second or hold or (keys.held ~= nil and not keys[2]))
+        local waiting = first_late or second_late or hold_late
+        local started = presses.started[command] or pushed
+
+        presses.next[command] = { pushed = pushed, waiting = waiting, reported = keys.new and started and not waiting }
+        presses.started[command] = started and waiting
+    end
+end
+
+-- The beta's key delays for the weapon in hand where they differ from the base game's: pad input in
+-- cHunterExtendPlayer.systemInputSetting (beta 0xdb6b810), the merged mouse and keyboard input in
+-- cPlayerCommandController.systemMergedInputSetting (0xaacef20). A key no rule sets keeps its delay, as in the beta.
+function kit.key_lags(p)
+    local manager = sdk.get_managed_singleton("app.GameInputManager")
+    local global, catalog = global_param()
+    local param = catalog and catalog:call(API.weapon_param, p.weapon)
+
+    if not manager or not global or not param
+        or not param:get_type_definition():is_a("app.user_data.WpActionParamBase") then
+        return
+    end
+
+    local attack, sp = global:get_field("_KeyLagTime_Attack"), param:get_field("_Attack_SP_KeyLag")
+    local off = math.max(common.key_lag.weapon_off, 0)
+    local style, weapon = manager:get_field("_DeviceStyle"), p.weapon
+
+    local pads = {}
+    local list = manager:get_field("_PadPlayerInput")
+
+    for i = 0, (list and list:get_size() or 0) - 1 do
+        table.insert(pads, keys_of(list:get_element(i)))
+    end
+
+    table.insert(pads, keys_of(manager:get_field("_EmptyPlayerInput")))
+
+    local function both(key)
+        lag(key(KEY_WEAPON_OFF), weapon == SWORD_AND_SHIELD and math.max(sp, off) or off)
+        lag(key(KEY_SIT), weapon == INSECT_GLAIVE and sp or 0)
+
+        if weapon == GREAT_SWORD then
+            lag(key(KEY_SLINGER), attack)
+        end
+
+        -- the beta's option "Evasion Input Settings for Weapons", Type 2 (setupDodgeKeyLagTime 0xaacf580, 0xdb6c8a0)
+        if weapon == LONG_SWORD then
+            lag(key(KEY_DODGE), core.cfg.evade_input == 1 and 0 or sp)
+        end
+    end
+
+    local function bowgun_draw(pad, from)
+        local source = (weapon == HEAVY_BOWGUN or weapon == LIGHT_BOWGUN) and from(KEY_ATTACK_01)
+        local lagged_source = source and source:get_type_definition():get_full_name() == "app.cLaggedKey"
+        lag(pad(KEY_WEAPON_SP_ON), lagged_source and source:read_float(LAG_TIME) or 0)
+    end
+
+    if style ~= MOUSE_STYLE and style ~= MONGOLIAN_STYLE then
+        for _, key in ipairs(pads) do
+            both(key)
+            lag(key(KEY_CAMERA_LOCK), off)
+            lag(key(KEY_DRAWN_SLINGER), off)
+            bowgun_draw(key, key)
+        end
+
+        kit.boost_lag = common.key_lag.weapon_off -- BOOST_ONOFF_L/R
+    else
+        local merged = keys_of(p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController")
+            and p.commands:get_field("_MergedVirtualInput") or nil)
+        both(merged)
+
+        for _, key in ipairs(pads) do
+            bowgun_draw(key, merged) -- the beta writes the pad input's key here
+        end
+
+        kit.boost_lag = common.key_lag.boost_weapon_off
+    end
+end
+
+-- Restores the keys' base game delays.
+function kit.restore_lags()
+    for at, saved in pairs(lagged) do
+        if not saved.wrote or math.abs(saved.key:read_float(LAG_TIME) - saved.wrote) < 0.0001 then
+            saved.key:write_float(LAG_TIME, saved.base)
+        end
+
+        lagged[at] = nil
+    end
+
+    kit.boost_lag = nil
+end
+
+-- The beta's lock-on (cMasterPlayerControllerEntity.updateCameraLock, beta 0x691df0): letting go of the held
+-- CAMERA_LOCK_CHANGE toggles the lock-on, unless CAMERA_LOCK_RELEASE (a hold of BOOST_ONOFF_L) came on during the hold
+-- or an event plays. The camera operator acts on it two updates later (0x55c210). The long hold that drops the target
+-- needs two quest targets in preview, which the base game does not have (DISABLE_CAMERA_LOCK_TARGET_RELEASE,
+-- cCameraLockTargetSelector.updatePreviewTarget 0x33c8c2).
+local lock = { input = false, disabled = false, due = nil }
+local lock_operator, kept_target
+
+function kit.lock_on(operator, p)
+    if lock.due then
+        lock.due = lock.due - 1
+
+        if lock.due == 0 then
+            lock.due = nil
             operator:set_field("_CommandTarget", true)
         end
-
-        toggle_was = toggle
     end
 
-    return parts
+    -- the beta skips it without health (requestCameraUpdate 0x691140)
+    if type(p.health_left) == "number" and p.health_left <= 0 then
+        return
+    end
+
+    local manager = sdk.get_managed_singleton("app.GameInputManager")
+    local style = manager and manager:get_field("_DeviceStyle")
+    local merged = style == MOUSE_STYLE or style == MONGOLIAN_STYLE
+    local commands = p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController") and p.commands
+    local input = commands and commands:get_field(merged and "_MergedVirtualInput" or "_VirtualInput") or nil
+    local key = keys_of(input)(KEY_CAMERA_LOCK)
+    local held = key ~= nil and key:get_type_definition():is_a("ace.cKeyBase") and key:get_field("_On") == true
+
+    -- BOOST_ONOFF_L: the first button of the Boost on chord, and with mouse and keyboard also the Boost on key
+    local pad = core.cfg.pad_boost_toggle or 0
+    local first = pad & -pad
+    local release = (first ~= 0 and (core.buttons or 0) & first ~= 0)
+        or (merged and core.toggle_key == true)
+
+    if not held then
+        lock.disabled = false
+
+        if release then
+            lock.input, lock.disabled = false, true
+        elseif lock.input then
+            lock.input = false
+
+            if not p.event then
+                lock.due = 2
+            end
+        end
+    elseif not lock.disabled then
+        if release then
+            lock.input, lock.disabled = false, true
+        else
+            lock.input = true
+        end
+    end
+end
+
+-- While the on or the failed gesture plays (hunter flag BOOST_ON_OFF_ACTION), the beta's judge refuses the dash
+-- sheathes, and any sheathe with R1 held (cWpOffJudge::judge, beta 0xfb2544). A forced sheathe comes before that check.
+local function no_sheathe(judge, work, kind)
+    local p = core.player
+    local low, held = kit.current.sheathe_held()
+    local gesture = kit.current.gesturing() and not kit.current.gesturing("boost_off")
+
+    if not gesture and not held and not (low and kind >= DASH_SHEATHE) then
+        return false
+    end
+
+    local holder = p.hunter:call(API.info_holder)
+    local move = holder:get_type_definition():is_a("app.HunterCharacter.cHunterInfoHolder")
+        and holder:get_field("_ForceMoveTarget")
+
+    if judge:get_field("_IsForcedWpOffUseItemReq") == true or (move and move:call(API.forced_move) == true)
+        or p.hunter:call(API.weapon_flag, SHEATHE_REQUEST) == true then
+        return false
+    end
+
+    if not gesture then
+        return true
+    end
+
+    local result = work:call(API.work_context):call(API.command_result)
+    local now = result:get_field("_CommandResultNormal")
+    return result:call(API.held, HELD_R1) == true or now:call(API.bit_on, DASH_SHEATHES[1]) == true
+        or now:call(API.bit_on, DASH_SHEATHES[2]) == true
+end
+
+-- While the single Boost Action key is held the beta presses ATTACK_00, WEAPON_ON, ATTACK_01 and ATTACK_SP_B with it,
+-- sheathed only in the draw window and with the Boost Action available (updateBoostActionInput, beta 0x129da0). Its
+-- story flag 1217 counts as cleared. Not with a pad, nothing clears the keyboard input then.
+local function boost_action_key(entity)
+    local p = core.player
+    local manager = sdk.get_managed_singleton("app.GameInputManager")
+    local style = manager and manager:get_field("_DeviceStyle")
+
+    if not p or not core.held("boost_action") or p.hunter:call(API.riding) == true
+        or (style ~= MOUSE_STYLE and style ~= MONGOLIAN_STYLE) then
+        return
+    end
+
+    if not p.drawn then
+        local draw = API.cancel_pre and API.cancel_open and cancel_index("draw")
+
+        if not draw or not boost.available("ACTION") or (p.hunter:call(API.cancel_pre, draw) ~= true
+            and p.hunter:call(API.cancel_open, draw, false) ~= true) then
+            return
+        end
+    end
+
+    local holder = entity:get_field("_ContextHolder")
+    local context = holder and holder:get_field("<Pl>k__BackingField")
+    local jack = context and context:get_field("NpcJack")
+
+    if jack and API.jacked and jack:call(API.jacked) == true then -- the game just cleared the input (0x84304f6)
+        return
+    end
+
+    local commands = p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController") and p.commands
+    local key_at = keys_of(commands and commands:get_field("_VirtualInputPc") or nil)
+
+    for _, index in pairs(MKB_BOOST_ACTION) do
+        local key = key_at(index)
+        if key and key:get_type_definition():get_full_name() == "app.cLaggedKey" then
+            key:call(API.add_input, core.pressed("boost_action"), false, true)
+        end
+    end
 end
 
 -- One hook per method, for whichever weapon is in hand.
 function kit.install()
-    if core.API.request and ACTION_ID then
-        sdk.hook(sdk.find_type_definition("app.HunterCharacter"):get_method(core.API.request), function(args)
-            return kit.current and kit.current.keep_drawn(args)
+    if API.sheathe_judge and API.info_holder and API.forced_move and API.weapon_flag and API.work_context
+        and API.command_result and API.held and API.bit_on and SHEATHE_REQUEST and HELD_R1 and DASH_SHEATHES[1]
+        and DASH_SHEATHES[2] then
+        local judge, work
+
+        sdk.hook(sdk.find_type_definition("app.btable.PlCommand.cWpOffJudge"):get_method(API.sheathe_judge),
+            function(args)
+                judge, work = nil, nil
+                local p = core.player
+                if p and kit.current and core.cfg.enabled and not kit.not_ours(p, args[3]) then
+                    judge, work = sdk.to_managed_object(args[2]), sdk.to_managed_object(args[3])
+                end
+            end, function(retval)
+
+                local kind = sdk.to_int64(retval) & 0xFFFFFFFF
+                local refused = work and kind ~= 0 and core.guard("sheathe judge", no_sheathe, judge, work, kind)
+                judge, work = nil, nil
+
+                if refused then
+                    return sdk.to_ptr(0)
+                end
+
+                return retval
+            end)
+    end
+
+    -- The beta's gesture actions lack the item row of the empty sub action, so no mantle is put on during a gesture
+    -- (WpCommonSub_Pack table_a4d14fa0).
+    if API.item_judge and LAYER_SUB then
+        local skipped
+
+        sdk.hook(sdk.find_type_definition("app.btable.PlCommand.cWpUseItemJudge"):get_method(API.item_judge),
+            function(args)
+                local p = core.player
+                skipped = p and kit.current and core.cfg.enabled and kit.current.gesturing()
+                    and sdk.to_managed_object(args[3]):get_field("<ActionLayer>k__BackingField") == LAYER_SUB
+                    and not kit.not_ours(p, args[3])
+
+                if skipped then
+                    return sdk.PreHookResult.SKIP_ORIGINAL
+                end
+            end, function(retval)
+
+                if skipped then
+                    return sdk.to_ptr(0)
+                end
+
+                return retval
+            end)
+    end
+
+    -- The whetstone and the mantles with the weapon drawn also call off a Seikret on its way (beta 0x76bd5a3).
+    if API.item_success and API.no_pickup then
+        local hunter
+
+        sdk.hook(sdk.find_type_definition("app.btable.PlCommand.cWpUseItemJudgeCase"):get_method(API.item_success),
+            function(args)
+                local p = core.player
+                hunter = p and kit.current and core.cfg.enabled and not kit.not_ours(p, args[3]) and p.hunter or nil
+            end, function(retval)
+
+                if hunter then
+                    core.guard("item", hunter.call, hunter, API.no_pickup)
+                    hunter = nil
+                end
+
+                return retval
+            end)
+    end
+
+    -- Meat the hunter has no use for right now: the beta plays the same gesture as for pills (CommonSub_Pack
+    -- table_8768d65a), the base game nothing.
+    if API.any_item_judge and EAT_MEAT and TABLET then
+        local ours
+
+        sdk.hook(sdk.find_type_definition("app.btable.PlCommand.cUseItemJudge"):get_method(API.any_item_judge),
+            function(args)
+                local p = core.player
+                ours = p and kit.current and core.cfg.enabled and not kit.not_ours(p, args[3])
+                    and sdk.to_managed_object(args[2]):get_type_definition():is_a("app.btable.PlCommand.cNotUseItemJudge")
+            end, function(retval)
+
+                if ours and sdk.to_int64(retval) & 0xFFFFFFFF == EAT_MEAT then
+                    return sdk.to_ptr(TABLET)
+                end
+
+                return retval
+            end)
+    end
+
+    if API.draw_judge and API.work_context and API.command_result and API.held and API.bit_on and DRAW_PRESS
+        and MOVING_DRAW_PRESS and CIRCLE and HELD_R1 then
+        -- refuses(p, work, drawing): true to draw nothing
+        local function judge(owner, method, refuses)
+            local work
+
+            sdk.hook(sdk.find_type_definition(owner):get_method(method), function(args)
+                work = nil
+
+                core.guard("draw judge", function()
+                    local p = core.player
+                    if p and kit.current and core.cfg.enabled and not kit.not_ours(p, args[3]) then
+                        work = args[3]
+                    end
+                end)
+            end, function(retval)
+
+                local drawing = (sdk.to_int64(retval) & 0xFFFFFFFF) ~= 0
+                local refused = work and core.guard("draw judge", refuses, core.player, work, drawing)
+                work = nil
+
+                if refused then
+                    return sdk.to_ptr(0) -- FAILURE: no draw row runs
+                end
+
+                return retval
+            end)
+        end
+
+        -- nor in the frame the Boost Action chord itself is reported (beta 0x815c1f)
+        judge("app.btable.PlCommand.cWpOnJudge", API.draw_judge, function(_, work, drawing)
+            return drawing and (boost_chord(work) or (boost.available("BOOST")
+                and kit.press("BOOST_ACTION_SINGLE").reported == true))
+        end)
+
+        if API.step_judge then
+            judge("app.btable.PlCommand.cWpStepOnJudge", API.step_judge, function(p, work, drawing)
+                return not p.drawn and kit.current.step_draw(p, work, drawing)
+            end)
+        end
+    end
+
+    -- A hit on a small monster uses part of the sharpness (consumeKireajiFromAttack, beta 0xac9cfa; the rate is set for
+    -- ZAKO monsters only, cEnemyExtendBase.adjustDamageParam_PreProcess 0x56fd00b).
+    if API.sharpness_use and API.hit_damage and API.hit_target and API.component and API.enemy_em and API.is_zako
+        and common.small_monster_sharpness then
+        local enemy_type = sdk.typeof("app.EnemyCharacter")
+        local using
+
+        local function small_monster(info)
+            local damage, owner = info:call(API.hit_damage), info:call(API.hit_target)
+            local enemy = owner and owner:call(API.component, enemy_type)
+            local holder = enemy and enemy:get_field("_Context")
+            local em = holder and holder:call(API.enemy_em)
+            return damage ~= nil and damage:get_type_definition():is_a("app.cDamageParamEm") and em ~= nil
+                and em:call(API.is_zako) == true
+        end
+
+        local function rate(use)
+            local used = use.sharpness:get_field("_RequestedConsumeKireaji") - use.before
+
+            if used > 0 then
+                use.sharpness:set_field("_RequestedConsumeKireaji",
+                    use.before + math.max(1, math.floor(used * common.small_monster_sharpness + 0.5)))
+            end
+        end
+
+        sdk.hook(sdk.find_type_definition("app.cHunterWeaponHandlingBase"):get_method(API.sharpness_use), function(args)
+            using = nil
+            local p = core.player
+
+            if not (p and kit.current and core.cfg.enabled and core.same(sdk.to_managed_object(args[2]), p.handling)) then
+                return
+            end
+
+            local sharpness = p.handling:get_field("_Kireaji")
+
+            if sharpness and core.guard("small monster sharpness", small_monster, sdk.to_managed_object(args[3])) then
+                using = { sharpness = sharpness, before = sharpness:get_field("_RequestedConsumeKireaji") }
+            end
         end, function(retval)
 
-            if kit.turned_down then
-                kit.turned_down = false
-                return sdk.to_ptr(0)
+            if using then
+                core.guard("small monster sharpness", rate, using)
+            end
+
+            using = nil
+            return retval
+        end)
+    end
+
+    local controller = sdk.find_type_definition("app.cPlayerCommandController")
+
+    if API.item_slider and API.command_reset and MASKED[1] and MASKED[2] and MASKED[3] then
+        sdk.hook(controller:get_method(API.item_slider), function(args)
+            masking = kit.current and core.cfg.enabled and args[2] or nil
+        end, function(retval)
+
+            if masking then
+                core.guard("presses", read_presses, sdk.to_managed_object(masking))
+                core.guard("command masks", mask_commands, sdk.to_managed_object(masking))
+                masking = nil
             end
 
             return retval
         end)
     end
 
-    local operator = sdk.find_type_definition("app.cPlayerCameraCommandOperator")
-    if operator and API.camera_commands then
-        sdk.hook(operator:get_method(API.camera_commands), function(args)
-            if kit.current then
-                core.guard("camera commands", kit.current.camera_commands, args)
+    if API.action_enter then
+        sdk.hook(sdk.find_type_definition("app.HunterCharacter"):get_method(API.action_enter), function(args)
+            core.guard("action change", function()
+                local p = core.player
+                if p and sdk.to_managed_object(args[2]):get_address() == p.hunter:get_address() then
+                    kit.action_changed(sdk.get_native_field(args[3], ACTION_ID, "_Category") * 1000
+                        + sdk.get_native_field(args[3], ACTION_ID, "_Index"))
+                end
+            end)
+        end)
+    end
+
+    -- Runs between the command update and the command table (base game 0x818d55b), where the beta decides as well.
+    if API.commands_done then
+        sdk.hook(sdk.find_type_definition("app.cPlayerInputControllerEntity"):get_method(API.commands_done),
+            function(args)
+                local p = core.player
+                if p and p.entity and kit.run
+                    and sdk.to_managed_object(args[2]):get_address() == p.entity:get_address() then
+                    kit.run()
+                end
+            end)
+    end
+
+    local entity = sdk.find_type_definition("app.cMasterPlayerControllerEntity")
+
+    -- updateInput (base game 0x84304c0) calls it right after the copy of the keyboard input, where the beta adds its
+    -- keys
+    if API.aim_command and API.add_input and API.riding then
+        sdk.hook(entity:get_method(API.aim_command), function(args)
+            if kit.current and core.cfg.enabled then
+                core.guard("keyboard Boost Action", function()
+                    boost_action_key(sdk.to_managed_object(args[2]))
+                end)
             end
+        end)
+    end
+
+    -- while the dash sheathes are masked the beta also turns the toggled dash off (updateToggleDash, beta 0x12a69b)
+    if API.toggle_dash then
+        sdk.hook(entity:get_method(API.toggle_dash), function(args)
+            dashing = kit.current and core.cfg.enabled and masked.on and args[2] or nil
+        end, function(retval)
+
+            if dashing then
+                core.guard("toggle dash", function()
+                    sdk.to_managed_object(dashing):set_field("_ToggleDash", false)
+                end)
+
+                dashing = nil
+            end
+
+            return retval
+        end)
+    end
+
+    if entity and API.camera_update then
+        sdk.hook(entity:get_method(API.camera_update), function(args)
+            lock_operator = nil
+
+            if kit.current then
+                core.guard("lock-on", function()
+                    local controller = sdk.to_managed_object(args[2])
+                    local camera = controller and controller:get_field("<CameraController>k__BackingField")
+                    local operator = camera and camera:get_type_definition():is_a("app.PlayerCameraController")
+                        and camera:get_field("_CommandOperator")
+                    lock_operator = operator and operator:get_type_definition():is_a("app.cPlayerCameraCommandOperator")
+                        and operator or nil
+                    kept_target = lock_operator and lock_operator:get_field("_CommandTarget") == true
+                end)
+            end
+        end, function(retval)
+
+            if lock_operator and core.player then
+                core.guard("lock-on", function()
+                    lock_operator:set_field("_CommandTarget", kept_target) -- drops the base game's toggle on the press
+                    kit.lock_on(lock_operator, core.player)
+                end)
+            end
+
+            lock_operator = nil
+            return retval
         end)
     end
 end

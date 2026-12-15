@@ -1,4 +1,3 @@
--- Entry point. Each weapon has its own module under ascendance/.
 local core = require("ascendance.core")
 local boost = require("ascendance.boost")
 local hud = require("ascendance.hud")
@@ -68,6 +67,22 @@ local function preload()
 end
 
 local current
+local pending -- the weapon whose rules have not run in this frame, and the frame's length
+local late_dt = 0
+
+-- The weapon's rules, once this frame's commands are known (kit.run). If the game skips the hunter's input, for example
+-- in an event, they run after its update.
+local function decide()
+    local frame = pending
+    pending = nil
+
+    if frame and core.player then
+        kit.decide(frame.weapon.update, core.player, frame.dt)
+        core.guard("bracer motion", bracer.switched)
+    end
+end
+
+kit.run = decide
 
 local function take(weapon)
     if weapon == current then
@@ -85,19 +100,33 @@ local function take(weapon)
     end
 end
 
+-- Takes everything the mod added out of the scene.
+local function remove()
+    local p = core.player
+    take(nil)
+    core.guard("key delays", kit.restore_lags)
+    core.guard("bracer", bracer.destroy, p and p.hunter)
+    hud.destroy()
+    fx.clear()
+    core.player, pending = nil, nil
+end
+
 re.on_pre_application_entry("UpdateBehavior", function()
     if not core.cfg.enabled then
-        take(nil)
+        remove()
         return
     end
 
     core.guard("update", function()
+        pending = nil
         local dt = core.delta_time()
         local p = core.snapshot()
         local weapon = p and weapon_of(p) or nil
         take(weapon)
 
         if not weapon then -- no hunter, or a weapon that is not supported yet
+            core.guard("key delays", kit.restore_lags)
+
             if p then
                 hud.hide()
             else
@@ -118,23 +147,63 @@ re.on_pre_application_entry("UpdateBehavior", function()
         end
 
         core.poll_input()
-        -- separate guards, so one error does not stop the rest
-        core.guard("sounds", sound.update, p, weapon.sounds)
+        core.guard("command masks", kit.tick, p)
+        core.guard("key delays", kit.key_lags, p)
         core.guard("boost", boost.update, dt, p)
-        core.guard("bracer", bracer.update, p)
-        core.guard("weapon", weapon.update, p, dt)
-        core.guard("effects", fx.update, dt)
-        core.guard("gauge", hud.update, dt, p)
+        p.clock = dt
+        pending = { weapon = weapon, dt = p.seconds or dt } -- actions count the hunter's own time, hit stop included
+        late_dt = dt
     end)
 end)
 
+-- After the hunter's actions and motions have moved on. What the beta's effects, bracer and gauge do after the motions,
+-- and everything that makes objects, is done here.
 re.on_pre_application_entry("LateUpdateBehavior", function()
     local p = core.cfg.enabled and core.player
     local weapon = p and weapon_of(p)
-    if weapon and weapon.late then
-        core.guard("late update", weapon.late, p)
+
+    if weapon then
+        decide()
+        core.guard("weapon update", kit.updated) -- where the weapon's update did not run
     end
+
+
+    if not weapon then
+        return
+    end
+
+    -- separate guards, so one error does not stop the rest
+    core.guard("late state", core.refresh, p)
+    core.guard("sounds", sound.update, p, weapon.sounds)
+    core.guard("late update", weapon.late, p, late_dt)
+    core.guard("bracer", bracer.update, p)
+    core.guard("effects", fx.update, late_dt)
+    core.guard("gauge", hud.update, late_dt, p)
 end)
+
+-- via.hid.GamePadButton bits, in rows of four
+local PAD_BUTTONS = {
+    { "D-pad up", 1 }, { "D-pad down", 2 }, { "D-pad left", 4 }, { "D-pad right", 8 },
+    { "Triangle / Y", 16 }, { "Cross / A", 32 }, { "Square / X", 64 }, { "Circle / B", 128 },
+    { "L1 / LB", 256 }, { "L2 / LT", 512 }, { "R1 / RB", 1024 }, { "R2 / RT", 2048 },
+    { "L3 / LS", 4096 }, { "R3 / RS", 8192 },
+}
+
+local key_names -- what the key lists show: no key, then every key in the game's order
+
+local function list_keys()
+    local numbers, by_number = core.mouse_keys(), {}
+
+    for name, number in pairs(numbers) do
+        by_number[number] = name
+    end
+
+    key_names = { "-" }
+
+    for number = 0, numbers.MAX - 1 do
+        key_names[#key_names + 1] = by_number[number]
+    end
+end
 
 re.on_draw_ui(function()
     if not imgui.tree_node("Ascendance") then
@@ -155,16 +224,73 @@ re.on_draw_ui(function()
         changed = changed or hit
     end
 
+    local function choice(label, key, ...) -- the setting counts from 0
+        local hit, index = imgui.combo(label, cfg[key] + 1, { ... })
+        if hit then
+            cfg[key], changed = index - 1, true
+        end
+    end
+
+    -- the buttons that have to be held together, ticked one by one
+    local function pad_buttons(label, key)
+        local mask, names = cfg[key] or 0, {}
+
+        for _, button in ipairs(PAD_BUTTONS) do
+            if mask & button[2] ~= 0 then
+                names[#names + 1] = button[1]
+            end
+        end
+
+        imgui.text(label .. ": " .. (#names > 0 and table.concat(names, " + ") or "none"))
+
+        for i, button in ipairs(PAD_BUTTONS) do
+            if i % 4 ~= 1 then
+                imgui.same_line()
+            end
+
+            local hit, on = imgui.checkbox(button[1] .. "##" .. key, mask & button[2] ~= 0)
+            if hit then
+                mask = on and mask | button[2] or mask & ~button[2]
+                cfg[key], changed = mask, true
+            end
+        end
+
+        if imgui.button("Default##" .. key) then
+            cfg[key], changed = core.defaults[key], true
+        end
+    end
+
+    local function keyboard_key(label, key)
+        local now = 1
+
+        for i, name in ipairs(key_names) do
+            if name == cfg[key] then
+                now = i
+            end
+        end
+
+        local hit, index = imgui.combo(label, now, key_names)
+        if hit then
+            cfg[key], changed = index > 1 and key_names[index] or false, true
+        end
+    end
+
     option("Enabled", "enabled")
     option("Boost gauge HUD", "hud")
     number("Boost Bracer level", "bracer_level", 1, #boost.rules.levels)
+    choice("Evasion Input Settings for Weapons (Long Sword)", "evade_input", "Type 1", "Type 2")
 
     if imgui.tree_node("Bindings") then
-        imgui.text("Boost Action and the follow-ups use the game's own commands (your normal bindings).")
-        imgui.text("Pad values are via.hid.GamePadButton masks, keys are virtual-key codes.")
-        number("Pad: Boost on", "pad_boost_toggle")
-        number("Key: Boost on", "key_boost_toggle")
-        number("Key: Boost Action", "key_boost_action")
+        pad_buttons("Controller: Boost on", "pad_boost_toggle")
+
+        if not key_names then
+            list_keys()
+        end
+
+        keyboard_key("Keyboard: Boost on", "key_boost_toggle")
+        keyboard_key("Keyboard, second key: Boost on", "key_boost_toggle_2")
+        keyboard_key("Keyboard: Boost Action", "key_boost_action")
+        keyboard_key("Keyboard, second key: Boost Action", "key_boost_action_2")
         imgui.tree_pop()
     end
 
@@ -177,9 +303,4 @@ end)
 
 re.on_config_save(core.save_config)
 
-re.on_script_reset(function()
-    take(nil)
-    bracer.destroy()
-    hud.destroy()
-    fx.clear()
-end)
+re.on_script_reset(remove)
