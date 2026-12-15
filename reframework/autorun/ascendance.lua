@@ -7,6 +7,7 @@ local fx = require("ascendance.fx")
 local sound = require("ascendance.sound")
 local guide = require("ascendance.guide")
 local combo = require("ascendance.combo")
+local loading = require("ascendance.loading")
 local weapons = { require("ascendance.wp03") }
 local data = require("ascendance.data.wp03")
 local common = require("ascendance.data.common")
@@ -31,6 +32,7 @@ core.guard("install", guide.install, weapon_of)
 core.guard("install", guide.label_tabs, common.play_guide.tabs)
 core.guard("install", guide.mark_new, common.play_guide.new)
 core.guard("install", combo.install, weapon_of)
+core.guard("install", loading.install)
 
 -- Requests all resources up front, so they are loaded by the time something needs them.
 local function preload()

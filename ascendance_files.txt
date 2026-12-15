@@ -102,15 +102,23 @@
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_iai_kijin_strong_success.vsrc.21
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_iai_kijin_strong_success_mikiri.vsrc.21
 * natives/STM/gui/colorpreset.gcp.2
+* natives/STM/gui/ui010000/ui010000/ui010000.gui.850041
   natives/STM/gui/ui020000/ui025000/ui025000.gui.850041
 * natives/STM/gui/ui600000/ui600200/ui600200.gui.850041
+  natives/STM/gui/ui_effect/eff010000/eff0100000_1.efx.5571972
 * natives/STM/gui/ui_font/ift_iconfont_00.ift.7
   natives/STM/gui/ui_material/ui020000/mat025000_0.mdf2.45
+  natives/STM/gui/ui_material/ui990000/mas990010_4.mmtr.240906211
+  natives/STM/gui/ui_material/ui990000/mas990010_5.mmtr.240906211
+  natives/STM/gui/ui_material/ui990000/mat990010_4.mdf2.45
+  natives/STM/gui/ui_material/ui990000/mat990010_5.mdf2.45
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0096.mov.1
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0100.mov.1
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0101.mov.1
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0102.mov.1
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0103.mov.1
+  natives/STM/gui/ui_texture/tex010000/tex010000_1_IMLM4.tex.241106027
+  natives/STM/gui/ui_texture/tex010000/tex010000_2_IMLM4.tex.241106027
   natives/STM/gui/ui_texture/tex020000/tex025000_0_IMLM4.tex.241106027
   natives/STM/gui/ui_texture/tex020000/tex025000_MM0_IMLM4.tex.241106027
   natives/STM/gui/ui_texture/tex020000/tex025000_MM2_IMLM4.tex.241106027
@@ -163,5 +171,6 @@
   reframework/autorun/ascendance/fx.lua
   reframework/autorun/ascendance/guide.lua
   reframework/autorun/ascendance/hud.lua
+  reframework/autorun/ascendance/loading.lua
   reframework/autorun/ascendance/sound.lua
   reframework/autorun/ascendance/wp03.lua
