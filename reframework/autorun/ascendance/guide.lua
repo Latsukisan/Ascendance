@@ -192,6 +192,21 @@ local function same_press(view, input)
     return not types or types:get_size() == 0 or number(types:get_element(0)) == input
 end
 
+-- updateCommonInfo (beta 0x6b433) gives the trigger priority on the frame Boost turns on.
+function guide.visible(weapon, when)
+    if when == "trigger" then
+        return weapon.trigger_row == true
+    end
+
+    local boosted = boost.active and not weapon.trigger_row
+
+    if when == "noboost" then
+        return not boosted
+    end
+
+    return boosted
+end
+
 -- param is an app.ACTION_GUIDE_PL_PARAM, its rows are app.ACTION_GUIDE_VIEW_PARAM
 local function hide(param, weapon, rules)
     local rows = param and rules.conditional[param:get_field("ActionGuideID")]
@@ -201,7 +216,7 @@ local function hide(param, weapon, rules)
     for i = 0, views and views:get_size() - 1 or -1 do
         local view = views:get_element(i)
         for _, row in ipairs(view and rows or {}) do
-            if view:get_field("ActionGuideID") == row.transition and not weapon.guide_when(row.when)
+            if view:get_field("ActionGuideID") == row.transition and not guide.visible(weapon, row.when)
                 and same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid)
                 and same_press(view, row.input) then
                 view:set_field("ViewType", 0) -- only hidden for this frame, the game refills it
@@ -284,7 +299,7 @@ function guide.install(weapon_of)
         hook(API.view, function(object, _, weapon)
             toggle_keys(object:get_field("_CurrentProgramCallActionGuideParam"))
 
-            if not weapon.guide_when or not weapon.guide_rules then
+            if not weapon.guide_rules then
                 return
             end
 

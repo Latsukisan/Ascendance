@@ -1,4 +1,5 @@
 local core = require("ascendance.core")
+local motions = require("ascendance.motions")
 local boost = require("ascendance.boost")
 local bracer = require("ascendance.bracer")
 local sound = require("ascendance.sound")
@@ -27,23 +28,7 @@ local API = core.api {
         "addMotionSequenceFilter(app.MOTION_SEQUENCE_FILTER_ID, System.Boolean, System.Int32)" },
     apply_filter = { "app.cMotionSequenceFilterManager", "applyFilter(System.Int32)" },
     blend_rate = { "via.motion.TreeLayer", "set_BlendRate(System.Single)" },
-    blend_mode = { "via.motion.TreeLayer", "set_BlendMode(via.motion.BlendMode)" },
     hunter_motion = { "app.HunterCharacter", "get_HunterMot()" },
-    set_motion = { "ace.cCharacterMotionSupporter", "setMotion(System.UInt32, System.Int32)" },
-    set_motion_ex = { "ace.cCharacterMotionSupporter",
-        "setMotionEx(System.UInt32, ace.MOTION_SET_DETAIL, System.Int32)" },
-    customizer = { "app.HunterCharacter", "get_SubMotionWatcherCustomizer()" },
-    activate = { "app.HunterCharacter",
-        "activateMiniComponent_AfterAction(app.HunterDef.MINI_COMPONENT_AFTER_ACTION)" },
-    watch_layers = { "app.mcSubMotionWatcher", "get_LayerNum()" },
-    watch_begin = { "app.mcSubMotionWatcher", "preStartWatchingSubMotion(System.Int32, via.motion.BlendMode)" },
-    watch_start = { "app.mcSubMotionWatcher",
-        "startWatchingSubMotion(System.Int32, app.mcSubMotionWatcher.cRegisterInfo)" },
-    watch_finish = { "app.mcSubMotionWatcher", "finishSubMotion(System.Int32)" },
-    custom_start = { "app.cHunterSubMotionWatcherCustomizer",
-        "startWatchingCustom(System.Int32, app.cHunterSubMotionWatcherCustomizer.cRegisterInfo)" },
-    custom_external = { "app.cHunterSubMotionWatcherCustomizer", "setExternalBlendRate(System.Int32, System.Single)" },
-    rates_new = { "app.HUNTER_MOVING_BLEND_RATE", ".ctor(System.Single)" },
     cancel_open = { "app.HunterCharacter", "checkCancelMotion(app.ACTION_CANCEL_INDEX, System.Boolean)" },
     cancel_pre = { "app.HunterCharacter", "checkPreCancelMotion(app.ACTION_CANCEL_INDEX)" },
     influence = { "app.cHunterBaseActionBase", "get_SubMotionInfluence()" },
@@ -64,25 +49,6 @@ local API = core.api {
     weapon_param = { "app.cPlayerCatalogHolder", "getWeaponActionParam(app.WeaponDef.TYPE)" },
     item_slider = { "app.cPlayerCommandController", "updateItemSlider()" },
     commands_done = { "app.cPlayerInputControllerEntity", "updatePorterCommunication()" },
-    motion_over = { "app.HunterCharacter.cMotionSupporter", "isMotionEnd(System.Int32)" },
-    set_frame = { "via.motion.TreeLayer", "set_Frame(System.Single)" },
-    link_element = { "ace.cCharacterMotionSupporter",
-        "findMotionConnectLinkElement(System.UInt32, System.UInt32, System.Single)" },
-    connect_data = { "ace.cCharacterMotionSupporter", "findMotionConnectData(System.UInt32)" },
-    change_param = { "ace.cCharacterMotionSupporter",
-        "findChangeParamElement(ace.user_data.MotionConnect.cOneMotionData, System.UInt32, System.Single)" },
-    connect = { "ace.cCharacterMotionSupporter", "get__MotionConnectSupporter()" },
-    link_motion = { "ace.cMotionConnectSupporter",
-        "convertMotionSetID(ace.user_data.MotionConnect.cLinkMotionElement.cLinkMotion)" },
-    link_list = { "ace.user_data.MotionConnect.cLinkMotionElement", "get_LinkMotionList()" },
-    link_first = { "System.Collections.Generic.List`1<ace.user_data.MotionConnect.cLinkMotionElement.cLinkMotion>",
-        "get_Item(System.Int32)" },
-    link_start = { "ace.user_data.MotionConnect.cLinkMotionElement.cLinkMotion", "get_StartFrame()" },
-    layer_info = { "ace.cMotionLayerCoordinator`1<ace.cMotionConnectSupporter.cLayerInfo>", "get_Item(System.Int32)" },
-    change_start = { "ace.user_data.MotionConnect.cChangeParamElement", "get_StartFrame()" },
-    change_frames = { "ace.user_data.MotionConnect.cChangeParamElement", "get_InterpolationFrame()" },
-    change_mode = { "ace.user_data.MotionConnect.cChangeParamElement", "get_InterpolationMode()" },
-    change_curve = { "ace.user_data.MotionConnect.cChangeParamElement", "get_InterpolationCurve()" },
     bit_off = { "ace.Bitset", "off(System.Int32)" },
     command_reset = { "app.cPlayerCommandInput", "resetForNext()" },
     action_enter = { "app.HunterCharacter", "doBaseActionEnter(ace.ACTION_ID)" },
@@ -657,267 +623,6 @@ function kit.aiming(p) -- Focus Mode
     return API.is_aim ~= nil and API.context ~= nil and p.hunter:call(API.context):call(API.is_aim) == true
 end
 
--- Sub layer motions start the way the game starts them (startLinkedMotion_HunterSubActionCore), but by motion id. Set
--- any other way, they freeze. NO_GROUP: the blend customizer skips the layer and does not put a group's motion back.
-local NO_GROUP = 0xFFFFFFFF
-local SUB_MOTION = core.enum("app.HunterDef.MINI_COMPONENT_AFTER_ACTION", "SUB_MOTION")
-
--- same mapping as mcSubMotionWatcher.convertMotionLayerIndex
-local function layer_index(sub, add)
-    return sub + (add and 8 or 3)
-end
-
-function kit.sub_parts(p)
-    if not (API.hunter_motion and API.customizer) then
-        return nil
-    end
-
-    local ok, watcher = pcall(function() return p.hunter:get_field("_MiniComponents"):get_field("_SubMotion") end)
-    if not ok or not watcher then
-        return nil
-    end
-
-    return watcher, p.hunter:call(API.hunter_motion), p.hunter:call(API.customizer)
-end
-
-function kit.sub_layer(p, sub, add)
-    return p.motion:call(core.API.layer, layer_index(sub, add))
-end
-
--- An ace.MOTION_SET_DETAIL from a motion's connect data; without it the game cuts straight to the motion. Layout: four
--- Nullables (start frame, interpolation frames, mode, curve), each a flag with its value 4 bytes later.
-local DETAIL = sdk.find_type_definition("ace.MOTION_SET_DETAIL")
-
-function kit.motion_detail(c, start)
-    local detail = ValueType.new(DETAIL)
-    detail:write_byte(0x0, 1)
-    detail:write_dword(0x4, string.unpack("<I4", string.pack("<f", start or c.start)))
-
-    for i, value in ipairs({ c.frames, c.mode, c.curve }) do
-        detail:write_byte(i * 8, 1)
-        detail:write_dword(i * 8 + 4, value)
-    end
-
-    return detail
-end
-
-function kit.set_motion(p, id, start, cut)
-    local supporter = API.hunter_motion and API.set_motion and p.hunter:call(API.hunter_motion)
-    if not supporter then
-        return
-    end
-
-    if not start or not API.set_motion_ex or not DETAIL then
-        supporter:call(API.set_motion, id, 0)
-        return
-    end
-
-    local detail = ValueType.new(DETAIL)
-    detail:write_byte(0x0, 1)
-    detail:write_dword(0x4, string.unpack("<I4", string.pack("<f", start)))
-
-    if cut then -- InterpolationMode None
-        detail:write_byte(0x10, 1)
-        detail:write_dword(0x14, 0)
-    end
-
-    supporter:call(API.set_motion_ex, id, detail, 0)
-end
-
--- The check the game's own actions make: the base layer's motion has reached its _MotionEnd key or its last frame.
-function kit.motion_over(p)
-    return p.hunter:call(API.hunter_motion):call(API.motion_over, 0) == true
-end
-
--- Keep the last frame through the action update (cBoostOnOff.doUpdate 0x69a899c, cActionEndToRequestAction
--- 0x13105f0). Rewind half a tick to prevent cIdle.doUpdate (base game 0x9f2b4e8) from ending it early.
-function kit.hold_last_frame(p, seconds)
-    local frame = p.layer:call(core.API.layer_frame)
-    local back = math.min(frame, (seconds or 0) * 30)
-    if not API.set_frame or back <= 0 then
-        return false
-    end
-
-    p.layer:call(API.set_frame, frame - back)
-
-    if kit.motion_over(p) then
-        p.layer:call(API.set_frame, frame)
-        return false
-    end
-
-    return true
-end
-
-local function link_state(supporter)
-    local work = supporter:call(API.connect):get_field("_LayerCoordinator"):call(API.layer_info, 0)
-        :get_field("<LinkCtrlWork>k__BackingField")
-    return work:get_type_definition():is_a("ace.cMotionConnectSupporter.cLinkControlWork") and work
-end
-
-function kit.linking(p)
-    return link_state(p.hunter:call(API.hunter_motion)):get_field("_LinkElement") ~= nil
-end
-
--- The same as set_motion after `from` = { id, frame }, with the link motion and the blend the beta's connect data has from
--- there. For an action whose doEnter has just set a motion of its own, which nobody has seen yet.
-function kit.set_motion_after(p, id, from)
-    local supporter = p.hunter:call(API.hunter_motion)
-    local link = supporter:call(API.link_element, id, from.id, from.frame)
-    local step = link and link:call(API.link_list):call(API.link_first, 0)
-    local first = step and supporter:call(API.connect):call(API.link_motion, step) or id
-
-    local one = supporter:call(API.connect_data, first)
-    local change = one and supporter:call(API.change_param, one, from.id, from.frame)
-    local detail = ValueType.new(DETAIL)
-
-    if change then
-        local start = step and step:call(API.link_start) or -1
-
-        detail = kit.motion_detail({
-            start = start >= 0 and start or change:call(API.change_start),
-            frames = change:call(API.change_frames),
-            mode = change:call(API.change_mode),
-            curve = change:call(API.change_curve),
-        })
-    end
-
-    supporter:call(API.set_motion_ex, first, detail, 0)
-
-    if step then -- what startLinkedMotion notes (base game 0x809bab0); the game goes on to `id` when the link is over
-        local work = link_state(supporter)
-        work:set_field("_FromMotionSetID", from.id)
-        work:set_field("_TargetMotionSetID", id)
-        work:set_field("_CurrentIndex", 0)
-        work:set_field("_LinkElement", link)
-    end
-end
-
--- observe ends the layer on action change. special sets the blend during idle variations.
-function kit.sub_motion(p, sub, bank, motion, o)
-    if not (core.API.layer and API.blend_mode and API.blend_rate and API.set_motion and API.watch_layers
-        and API.watch_begin and API.watch_start and API.custom_start and API.activate and API.rates_new
-        and SUB_MOTION) then
-        return false
-    end
-
-    local watcher, supporter, customizer = kit.sub_parts(p)
-    local layer = watcher and sub < watcher:call(API.watch_layers) and kit.sub_layer(p, sub, o.add)
-    if not layer or not supporter or not customizer then
-        return false
-    end
-
-    local mode, id = o.add and 1 or 0, bank << 12 | motion -- motion set id, same as ace.MotionUtil
-    local c = o.connect or {}
-
-    local made, info, custom = pcall(function()
-        local linked = sdk.create_managed_array("System.UInt32", 1):add_ref()
-        linked:write_dword(0x20, id) -- its only element
-        local info = sdk.create_instance("app.mcSubMotionWatcher.cRegisterInfo"):add_ref()
-
-        for field, value in pairs({
-            _MotionGroupSetID = NO_GROUP,
-            _LinkMotionSetIDList = linked,
-            _BaseBlendRate = 1.0,
-            _FadeOutFrame = c.fade_out or 0,
-            _FadeInFrame = c.fade_in or 0,
-            _ToEmptyFrame = c.to_empty or 10,
-            _OverwriteDir = -1,
-        }) do
-
-            info:set_field(field, value)
-        end
-
-        local blend_rates = sdk.create_instance("app.HUNTER_MOVING_BLEND_RATE"):add_ref()
-        blend_rates:call(API.rates_new, o.moving)
-        local custom = sdk.create_instance("app.cHunterSubMotionWatcherCustomizer.cRegisterInfo"):add_ref()
-
-        for field, value in pairs({
-            BlendRate = 1.0,
-            BlendRateMoveSpeed = o.speed,
-            MovingBlendRate = blend_rates,
-            NormalMotionGroupSetID = NO_GROUP,
-            ObserveActionChange = o.observe == true,
-            BlendZeroStartWhenMotionEmpty = true,
-            UseForcedStartBlendRate = o.forced == true,
-            OverwriteForcedStartBlendRate = 1.0,
-            MotEndNotToEmpty = false,
-            OverwriteDir = -1,
-            BlendMode = mode,
-        }) do
-
-            custom:set_field(field, value)
-        end
-
-        if o.special then -- SpecialIdleBlendRate, a Nullable
-            custom:write_byte(0x30, 1)
-            custom:write_float(0x34, o.special)
-        end
-
-        return info, custom
-    end)
-
-    if not made then
-        core.fail("sub motion", info)
-        return false
-    end
-
-    local started, err = pcall(function()
-        layer:call(API.blend_mode, mode)
-        layer:call(API.blend_rate, 1.0)
-        watcher:call(API.watch_begin, sub, mode)
-
-        if c.frames and API.set_motion_ex and DETAIL then
-            supporter:call(API.set_motion_ex, id, kit.motion_detail(c, o.start), layer_index(sub, o.add))
-        else
-            supporter:call(API.set_motion, id, layer_index(sub, o.add))
-        end
-
-        p.hunter:call(API.activate, SUB_MOTION)
-        watcher:call(API.watch_start, sub, info)
-        customizer:call(API.custom_start, sub, custom)
-    end)
-
-    if not started then -- a motion left on the layer with nothing running it freezes that part of the body
-        core.fail("sub motion", err)
-        pcall(layer.call, layer, API.blend_rate, 0.0)
-        return false
-    end
-
-    return true
-end
-
--- Call it three frames after sub_motion. Sets the motion directly if the layer did not take it.
-function kit.sub_ensure(p, sub, bank, motion, add)
-    local _, supporter = kit.sub_parts(p)
-    local layer = supporter and kit.sub_layer(p, sub, add)
-    if layer and not (layer:call(core.API.layer_bank) == bank and layer:call(core.API.layer_motion) == motion) then
-        supporter:call(API.set_motion, bank << 12 | motion, layer_index(sub, add))
-    end
-end
-
-function kit.sub_over(p, sub, bank, motion)
-    local layer = kit.sub_layer(p, sub)
-    return layer and layer:call(core.API.layer_bank) == bank and layer:call(core.API.layer_motion) == motion
-        and p.hunter:call(API.hunter_motion):call(API.sub_over, sub) == true
-end
-
--- Ends a sub layer's motion early with a 10 frame blend to empty, if it is still that motion.
-function kit.sub_end(p, sub, bank, motion, add)
-    local watcher = API.watch_finish and kit.sub_parts(p)
-    local layer = watcher and kit.sub_layer(p, sub, add)
-    if layer and layer:call(core.API.layer_bank) == bank and layer:call(core.API.layer_motion) == motion then
-        watcher:call(API.watch_finish, sub)
-    end
-end
-
--- Scales a running sub layer (the customizer's external blend rate). The game resets it on the next start.
-function kit.sub_rate(p, sub, rate)
-    local _, _, customizer = kit.sub_parts(p)
-    if customizer and API.custom_external then
-        customizer:call(API.custom_external, sub, rate)
-    end
-end
-
 -- A paired press stays reported (cPlayerCommandChecker_2Trigger.success, beta 0x11525b0).
 local function step_toggle(press, section, reported)
     if press.section == 0 then
@@ -1223,7 +928,7 @@ function kit.new(wp, data, spec)
 
         if refused then
             for sub = 0, 1 do -- none of it may show
-                kit.sub_layer(p, sub):call(API.blend_rate, 0.0)
+                motions.sub_layer(p, sub):call(API.blend_rate, 0.0)
             end
         end
     end
@@ -1810,7 +1515,7 @@ function kit.new(wp, data, spec)
         end
 
         for i, part in ipairs(set.layers) do
-            kit.sub_motion(p, i - 1, data.sheathed.bank, part.motion, { add = part.add, moving = 1.0, speed = set.speed,
+            motions.set_sub(p, i - 1, data.sheathed.bank, part.motion, { add = part.add, moving = 1.0, speed = set.speed,
                 special = part.special, forced = true, connect = part.connect })
         end
 
@@ -1833,7 +1538,7 @@ function kit.new(wp, data, spec)
         wp.sheathed = nil
 
         for i, part in ipairs(s.set.layers) do
-            kit.sub_end(p, i - 1, s.bank, part.motion, part.add)
+            motions.sub_end(p, i - 1, s.bank, part.motion, part.add)
         end
 
         parts.turn_on(s)
@@ -1856,7 +1561,7 @@ function kit.new(wp, data, spec)
 
         if s.ticks == 3 then
             for i, part in ipairs(s.set.layers) do
-                kit.sub_ensure(p, i - 1, s.bank, part.motion, part.add)
+                motions.sub_ensure(p, i - 1, s.bank, part.motion, part.add)
             end
         end
 
@@ -1908,7 +1613,7 @@ function kit.new(wp, data, spec)
             parts.gestures_end(p)
         end
 
-        local s, layer = wp.sheathed, kit.sub_layer(p, 0)
+        local s, layer = wp.sheathed, motions.sub_layer(p, 0)
 
         if s and not s.sounded and s.ticks > 0 and layer:call(core.API.layer_bank) == s.bank
             and layer:call(core.API.layer_motion) == s.set.layers[1].motion
@@ -1935,12 +1640,12 @@ function kit.new(wp, data, spec)
 
         local connect = data.sub_connect or {}
 
-        if not kit.sub_motion(p, 0, data.bank, upper,
+        if not motions.set_sub(p, 0, data.bank, upper,
             { moving = 1.0, speed = 1.0, forced = true, connect = connect[upper], start = from }) then
             return false
         end
 
-        kit.sub_motion(p, 1, data.bank, upper - 1,
+        motions.set_sub(p, 1, data.bank, upper - 1,
             { moving = 0.0, speed = 2.0, connect = connect[upper - 1], start = from })
         clear_sub(p)
         core.guard("gesture posture", posture, p)
@@ -1964,12 +1669,12 @@ function kit.new(wp, data, spec)
 
     function parts.gesture_off(p, g)
         wp.gesture = nil
-        kit.sub_end(p, 0, data.bank, g.motion)
-        kit.sub_end(p, 1, data.bank, g.motion - 1)
+        motions.sub_end(p, 0, data.bank, g.motion)
+        motions.sub_end(p, 1, data.bank, g.motion - 1)
     end
 
     local function gesture_frame(p, g)
-        local layer = kit.sub_layer(p, 0)
+        local layer = motions.sub_layer(p, 0)
         return layer and layer:call(core.API.layer_bank) == data.bank and layer:call(core.API.layer_motion) == g.motion
             and layer:call(core.API.layer_frame) or nil
     end
@@ -2020,8 +1725,8 @@ function kit.new(wp, data, spec)
         local frame = g.frame
 
         if g.ticks == 3 and not taken then
-            kit.sub_ensure(p, 0, data.bank, g.motion)
-            kit.sub_ensure(p, 1, data.bank, g.motion - 1)
+            motions.sub_ensure(p, 0, data.bank, g.motion)
+            motions.sub_ensure(p, 1, data.bank, g.motion - 1)
         end
 
         if g.name == "boost_on" and not g.requested and m.trigger and frame >= m.trigger.ActionTrg1[1] then
@@ -2036,7 +1741,7 @@ function kit.new(wp, data, spec)
 
         if speed and g.rate ~= target and not taken then
             g.rate = target < g.rate and math.max(target, g.rate - speed * dt) or math.min(target, g.rate + speed * dt)
-            kit.sub_rate(p, 0, g.rate)
+            motions.sub_rate(p, 0, g.rate)
         end
 
         -- In Focus Mode the beta goes to cAimStart once the motion is in PHASE_1. A motion without phase keys, the off
@@ -2064,7 +1769,7 @@ function kit.new(wp, data, spec)
 
         if g and g.ticks > 0 then
             local playing = gesture_frame(p, g)
-            g.over = kit.sub_over(p, 0, data.bank, g.motion) or not playing and g.frame >= data.motions[g.motion].frames
+            g.over = motions.sub_over(p, 0, data.bank, g.motion) or not playing and g.frame >= data.motions[g.motion].frames
         end
 
         if s and s.ticks > 3 then

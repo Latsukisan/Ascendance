@@ -326,6 +326,7 @@
   reframework/autorun/ascendance/hud.lua
   reframework/autorun/ascendance/kit.lua
   reframework/autorun/ascendance/loading.lua
+  reframework/autorun/ascendance/motions.lua
   reframework/autorun/ascendance/sound.lua
   reframework/autorun/ascendance/training.lua
   reframework/autorun/ascendance/wp00.lua

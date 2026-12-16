@@ -1,4 +1,5 @@
 local core = require("ascendance.core")
+local guide = require("ascendance.guide")
 
 local combo = {}
 
@@ -81,7 +82,7 @@ function combo.install(weapon_of)
             return
         end
 
-        local want = core.cfg.enabled == true and weapon.combo_when ~= nil and weapon.combo_when() == true
+        local want = core.cfg.enabled == true and guide.visible(weapon, "boost") == true
         if want == shown[p.weapon] then
             return
         end

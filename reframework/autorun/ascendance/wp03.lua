@@ -1,4 +1,5 @@
 local core = require("ascendance.core")
+local motions = require("ascendance.motions")
 local boost = require("ascendance.boost")
 local bracer = require("ascendance.bracer")
 local fx = require("ascendance.fx")
@@ -1160,9 +1161,9 @@ local function apply(p, host, bank, motion_id)
     local id = bank << 12 | motion_id
 
     if host.applied or host.same then
-        kit.set_motion(p, id)
+        motions.set(p, id)
     else
-        kit.set_motion_after(p, id, host.source) -- the carrier has just set its own motion
+        motions.set_after(p, id, host.source) -- the carrier has just set its own motion
     end
 
     -- Restarted on the same motion (Double Slash into Double Slash). The snapshot still has the late frame of the
@@ -1173,7 +1174,7 @@ end
 
 local function finished(p)
     local m = data.motions[p.motion_id]
-    return m and not m.loops and kit.motion_over(p)
+    return m and not m.loops and motions.over(p)
 end
 
 -- The beta's doEnter: its motion goes on the carrier, which has just started.
@@ -1304,7 +1305,7 @@ local function drive(p, host, dt)
         if move.back and parts.on_action(p, "cIdle", "cIdleTurn") then
             -- the idle action changed, so continue the gesture on the new one
             host.action, host.lost = { p.category, p.index }, 0
-            kit.set_motion(p, data.bank << 12 | host.motion, host.frame or 0)
+            motions.set(p, data.bank << 12 | host.motion, host.frame or 0)
             return
         end
 
@@ -1390,12 +1391,12 @@ local function drive(p, host, dt)
             end
 
             apply(p, host, data.main_bank, SHEATHE_LOOP)
-        elseif move.back and not host.held and kit.hold_last_frame(p, dt) then
-            host.held = true -- the last frame once more, see kit.hold_last_frame
+        elseif move.back and not host.held and motions.hold_last_frame(p, dt) then
+            host.held = true -- the last frame once more, see motions.hold_last_frame
         elseif move.back then
             local rest = wp03.rest[p.category * 1000 + p.index]
             if rest then
-                kit.set_motion(p, rest[1] << 12 | rest[2]) -- back to the stance's own motion
+                motions.set(p, rest[1] << 12 | rest[2]) -- back to the stance's own motion
             else
                 core.request_action(p.hunter, host.action[1], host.action[2])
             end
@@ -1525,7 +1526,7 @@ end
 local function finish_windows(p, cancel, charging)
     local pre, open = kit.in_window(cancel, "Pre_BOOST_ACTION_FINISH", p.frame),
         kit.in_window(cancel, "BOOST_ACTION_FINISH", p.frame)
-    local layer = charging and core.API.layer and kit.sub_layer(p, 0)
+    local layer = charging and core.API.layer and motions.sub_layer(p, 0)
     local upper = layer and layer:call(core.API.layer_bank) == data.main_bank
         and data.base_windows[layer:call(core.API.layer_motion)]
 
@@ -1715,7 +1716,7 @@ local function stance_turn_state(p, host)
 
     if turning == "SUDDEN_L" or turning == "SUDDEN_R" then
         -- a fast turn ends with its motion
-        if p.bank == data.bank and p.motion_id == STANCE_STEP[turning] and kit.motion_over(p) then
+        if p.bank == data.bank and p.motion_id == STANCE_STEP[turning] and motions.over(p) then
             return nil
         end
 
@@ -1768,357 +1769,153 @@ local function stance_turn(p, host, flags, frame)
     end
 end
 
-local function rules(p, dt)
-    local host, press = wp03.host, wp03.press
-    wp03.press = nil
-
-    if host and host.stale then
-        return
-    end
-
-    local name = host and host.applied and host.name
-    local _, cancel, flags = tracks(p)
+local function stance_input(p, host, dt, cancel, flags)
     local frame = p.frame
+    -- the stance drains stamina and from PHASE_2 goes to the Offset Slash at zero
+    kit.armor(p)
+    local ours = p.bank == data.bank -- not in the frame the start motion is set
+    local phase2 = ours and kit.phase_reached(data.motions[p.motion_id], "PHASE_2", frame)
+    local stamina = WP.stamina and WP.use_stamina and p.hunter:call(WP.stamina)
+    if stamina then
+        stamina:call(WP.use_stamina, STANCE_STAMINA)
 
-    if name == "boost_on" then
-        -- Boost turns on at _ActionTrg1. No rumble here, the motion has its own
-        local trigger = p.bank == data.bank and data.motions[p.motion_id] and data.motions[p.motion_id].trigger
-        if not host.requested and trigger and frame >= trigger.ActionTrg1[1] then
-            host.requested = true
-            kit.switch_on(true) -- whatever the cooldown the gesture started
-        end
-    end
-
-    if name == "boost_on" or name == "boost_failed" then
-        if parts.boost_window(p, cancel, flags) then
-            return wp03.start(p, "boost_action")
-        end
-
-        parts.chord_first(p, cancel)
-        return
-    end
-
-    if (name == "boost_action" or name == "renzoku" or name == "renzoku_finish") and WP.flag_on then
-        for _, flag in ipairs(NO_SEIKRET) do
-            p.hunter:call(WP.flag_on, flag)
-        end
-    end
-
-    if name == "boost_action" then
-        -- the stance drains stamina and from PHASE_2 goes to the Offset Slash at zero
-        kit.armor(p)
-        local ours = p.bank == data.bank -- not in the frame the start motion is set
-        local phase2 = ours and kit.phase_reached(data.motions[p.motion_id], "PHASE_2", frame)
-        local stamina = WP.stamina and WP.use_stamina and p.hunter:call(WP.stamina)
-        if stamina then
-            stamina:call(WP.use_stamina, STANCE_STAMINA)
-
-            if phase2 and WP.stamina_left and stamina:call(WP.stamina_left) <= 0 then
-                return wp03.start(p, "finish", p.motion_id, FROM_STANCE)
-            end
-        end
-
-        -- the stick steers the dash and turns the standing hunter
-        kit.steer(p, STANCE_TURN * dt)
-
-        -- releasing the stick stops the dash for good
-        if ours and (p.motion_id == 11 or (p.motion_id == 10 and kit.in_window(flags, "ActionFlag1", frame)))
-            and not core.stick(p) then
-            apply(p, host, data.bank, 14)
-        end
-
-        stance_turn(p, host, flags, frame)
-
-        -- from PHASE_2: Offset Slash when ATTACK_SP_B is released, or on ATTACK_01 in the cancel window
-        local pre, open = kit.window(cancel, "BOOST_ACTION_FINISH", frame)
-        local slash = parts.taken(p, "ATTACK_01", pre, open or kit.in_window(cancel, "All", frame))
-
-        -- holding the keyboard key counts as holding ATTACK_SP_B
-        if phase2 and (not (core.keep(p, "KEEP_ATTACK_SP_B") or core.held("boost_action"))
-            or slash) then
+        if phase2 and WP.stamina_left and stamina:call(WP.stamina_left) <= 0 then
             return wp03.start(p, "finish", p.motion_id, FROM_STANCE)
         end
+    end
 
+    -- the stick steers the dash and turns the standing hunter
+    kit.steer(p, STANCE_TURN * dt)
+
+    -- releasing the stick stops the dash for good
+    if ours and (p.motion_id == 11 or (p.motion_id == 10 and kit.in_window(flags, "ActionFlag1", frame)))
+        and not core.stick(p) then
+        apply(p, host, data.bank, 14)
+    end
+
+    stance_turn(p, host, flags, frame)
+
+    -- from PHASE_2: Offset Slash when ATTACK_SP_B is released, or on ATTACK_01 in the cancel window
+    local pre, open = kit.window(cancel, "BOOST_ACTION_FINISH", frame)
+    local slash = parts.taken(p, "ATTACK_01", pre, open or kit.in_window(cancel, "All", frame))
+
+    -- holding the keyboard key counts as holding ATTACK_SP_B
+    if phase2 and (not (core.keep(p, "KEEP_ATTACK_SP_B") or core.held("boost_action"))
+        or slash) then
+        return wp03.start(p, "finish", p.motion_id, FROM_STANCE)
+    end
+end
+
+local function multislash_input(p, host, dt, cancel, flags)
+    local frame = p.frame
+    local m = data.motions[20]
+
+    -- a motion change is visible one frame late
+    if p.bank ~= data.bank then
         return
     end
 
-    if name == "renzoku" then
-        local m = data.motions[20]
+    if host.ended then -- the action ended in its last update
+        return finish_renzoku(p, host.ended)
+    end
 
-        -- a motion change is visible one frame late
-        if p.bank ~= data.bank then
-            return
-        end
+    if parts.taken(p, "DODGE", kit.window(cancel, "BOOST_RENZOKU_SLASH_FINISH", frame)) then
+        return finish_renzoku(p, p.motion_id == 20 and frame or 0)
+    end
 
-        if host.ended then -- the action ended in its last update
-            return finish_renzoku(p, host.ended)
-        end
-
-        if parts.taken(p, "DODGE", kit.window(cancel, "BOOST_RENZOKU_SLASH_FINISH", frame)) then
-            return finish_renzoku(p, p.motion_id == 20 and frame or 0)
-        end
-
-        -- still on the link motion (61 / 62), which is its first slash
-        if p.motion_id ~= 20 then
-            return
-        end
-
-        if kit.in_window(flags, "ActionFlag1", frame) then
-            wp03.rush = kit.input_dir(p)
-        end
-
-        -- the attack buttons have to be pressed again every _RushInputTime to keep going
-        local sp, at = core.keep(p, "KEEP_ATTACK_SP"), core.keep(p, "KEEP_ATTACK_00")
-
-        -- the held state is only read in this phase, so a button held into it counts as a press
-        if not host.missed and kit.key_at(m.motion_phase, frame) == "PHASE_2" then
-            if (sp and not host.sp) or (at and not host.at) then
-                host.edges = host.edges + 1
-            end
-
-            host.sp, host.at = sp, at
-            host.rush = host.rush + dt
-            if host.rush >= RUSH_TIME then
-                -- from the previous frame, so an _ActionTrg1 in this update also ends the rush
-                if host.edges < RUSH_COUNT then
-                    host.missed = host.seen or frame
-                end
-
-                host.rush, host.edges = 0, 0
-            end
-        end
-
-        host.seen = frame
+    -- still on the link motion (61 / 62), which is its first slash
+    if p.motion_id ~= 20 then
         return
     end
 
-    if (name == "close_move" or name == "close_slash" or name == "close_hit") and WP.flag_on and NO_FLOW then
-        p.hunter:call(WP.flag_on, NO_FLOW)
+    if kit.in_window(flags, "ActionFlag1", frame) then
+        wp03.rush = kit.input_dir(p)
     end
 
-    if name == "close_slash" or name == "close_hit" then
-        kit.armor(p)
-    end
+    -- the attack buttons have to be pressed again every _RushInputTime to keep going
+    local sp, at = core.keep(p, "KEEP_ATTACK_SP"), core.keep(p, "KEEP_ATTACK_00")
 
-    if name == "close_move" then
-        -- The dash has armor and turns toward the offset monster. The motion's own track sets the distance, from
-        -- the marked position in the action argument.
-        kit.armor(p)
-
-        if WP.on_status and HYPER_ARMOR then
-            p.hunter:call(WP.on_status, HYPER_ARMOR)
+    -- the held state is only read in this phase, so a button held into it counts as a press
+    if not host.missed and kit.key_at(m.motion_phase, frame) == "PHASE_2" then
+        if (sp and not host.sp) or (at and not host.at) then
+            host.edges = host.edges + 1
         end
 
-        local at = dash_target(host)
-        if at then
-            if frame < DASH_SCALE_FROM then
-                kit.mark(p, at, false)
+        host.sp, host.at = sp, at
+        host.rush = host.rush + dt
+        if host.rush >= RUSH_TIME then
+            -- from the previous frame, so an _ActionTrg1 in this update also ends the rush
+            if host.edges < RUSH_COUNT then
+                host.missed = host.seen or frame
             end
 
-            local way = at - core.position(p.hunter)
-            way.y = 0
+            host.rush, host.edges = 0, 0
+        end
+    end
 
-            if WP.turn and FRONT and way:length() > 0.01 then
-                way = way:normalized()
-                local facing = WP.object and forward_of(p)
+    host.seen = frame
+end
 
-                -- Within 90 degrees of the target the stick can steer. Once it does, homing is off for the rest of
-                -- the dash.
-                if facing and facing:dot(way) >= 0 then
-                    host.facing_target = true
+local function crescent_dash(p, host, dt, cancel, flags)
+    local frame = p.frame
+    -- The dash has armor and turns toward the offset monster. The motion's own track sets the distance, from
+    -- the marked position in the action argument.
+    kit.armor(p)
+
+    if WP.on_status and HYPER_ARMOR then
+        p.hunter:call(WP.on_status, HYPER_ARMOR)
+    end
+
+    local at = dash_target(host)
+    if at then
+        if frame < DASH_SCALE_FROM then
+            kit.mark(p, at, false)
+        end
+
+        local way = at - core.position(p.hunter)
+        way.y = 0
+
+        if WP.turn and FRONT and way:length() > 0.01 then
+            way = way:normalized()
+            local facing = WP.object and forward_of(p)
+
+            -- Within 90 degrees of the target the stick can steer. Once it does, homing is off for the rest of
+            -- the dash.
+            if facing and facing:dot(way) >= 0 then
+                host.facing_target = true
+            end
+
+            if host.facing_target and kit.in_window(flags, "ActionFlag1", frame)
+                and kit.steer(p, INPUT_TURN * dt) then
+                host.steered = true
+            end
+
+            if not host.steered then
+                local speed = kit.in_window(flags, "ActionFlag2", frame) and FAST_TURN or HOMING_TURN
+                p.hunter:call(WP.turn, way, speed * dt, FRONT)
+            end
+        end
+    end
+
+    local pre, open = kit.window(cancel, "CLOSE_SLASH", frame)
+    local spirit, slash = parts.taken(p, "ATTACK_SP", pre, open), parts.taken(p, "ATTACK_00", pre, open)
+
+    if spirit or slash then
+        if not wp03.start(p, "close_slash") then
+            return false
+        end
+
+        -- the slash turns to the offset monster over _StartTurnTime
+        if at and WP.turn_to and WP.action_object then
+            core.guard("crescent slash turn", function()
+                local action = current_action(p)
+                if action then
+                    action:call(WP.turn_to, at - core.position(p.hunter), P.close_slash_turn, 0, 8)
                 end
-
-                if host.facing_target and kit.in_window(flags, "ActionFlag1", frame)
-                    and kit.steer(p, INPUT_TURN * dt) then
-                    host.steered = true
-                end
-
-                if not host.steered then
-                    local speed = kit.in_window(flags, "ActionFlag2", frame) and FAST_TURN or HOMING_TURN
-                    p.hunter:call(WP.turn, way, speed * dt, FRONT)
-                end
-            end
+            end)
         end
 
-        local pre, open = kit.window(cancel, "CLOSE_SLASH", frame)
-        local spirit, slash = parts.taken(p, "ATTACK_SP", pre, open), parts.taken(p, "ATTACK_00", pre, open)
-
-        if spirit or slash then
-            if not wp03.start(p, "close_slash") then
-                return false
-            end
-
-            -- the slash turns to the offset monster over _StartTurnTime
-            if at and WP.turn_to and WP.action_object then
-                core.guard("crescent slash turn", function()
-                    local action = current_action(p)
-                    if action then
-                        action:call(WP.turn_to, at - core.position(p.hunter), P.close_slash_turn, 0, 8)
-                    end
-                end)
-            end
-
-            return true
-        end
-
-        if parts.boost_window(p, cancel, flags) then
-            return wp03.start(p, "boost_action")
-        end
-
-        parts.chord_first(p, cancel)
-        return
-    end
-
-    if name == "close_slash" and wp03.slash_landed then
-        return wp03.start(p, "close_hit") -- the slash hit
-    end
-
-    if name == "finish" then
-        kit.armor(p)
-    end
-
-    if (name == "double_slash" or name == "renzoku_finish" or name == "down_sheathe") and host.bank == data.bank then
-        -- first phase of Double Slash and the knockdown sheathe, turn phase of the finisher
-        if name == "double_slash" and WP.on_status and STAMINA_STOP then
-            p.hunter:call(WP.on_status, STAMINA_STOP) -- no stamina recovery during the slash
-        end
-
-        -- the knockdown sheathe turns to the aim during its whole motion
-        if name == "down_sheathe" and WP.is_aim and WP.aim_look and WP.context then
-            local context = p.hunter:call(WP.context)
-            if context and context:call(WP.is_aim) == true then
-                p.hunter:call(WP.aim_look, P.aim_turn.rate)
-            end
-        end
-
-        -- not aiming, it turns once toward the stick held when it started, at _ActionTrg1 (beta 0x5f94a7a)
-        local trigger = name == "down_sheathe" and p.bank == data.bank and p.motion_id == host.motion
-            and (data.motions[p.motion_id] or {}).trigger
-        if trigger and trigger.ActionTrg1 and not host.stick_turned and p.frame >= trigger.ActionTrg1[1] then
-            host.stick_turned = true
-            local context = WP.context and p.hunter:call(WP.context)
-            local arg = context and WP.action_arg and context:call(WP.action_arg)
-            local action = arg and current_action(p)
-
-            if action and context:call(WP.is_aim) ~= true and arg:call(WP.start_on) == true then
-                action:call(WP.turn_to, arg:call(WP.start_dir), P.down_sheathe_turn, 0, 8)
-            end
-        end
-
-        if name == "renzoku_finish" and WP.flag_on then
-            -- the dash goes through its target: no pushing against characters, and root motion stays level
-            for _, flag in ipairs(FINISH_FLAGS) do
-                p.hunter:call(WP.flag_on, flag)
-            end
-
-            local action = WP.dash_through and sheathe_action(p)
-            if action then
-                action:call(WP.dash_through) -- the objects a roll passes through do not stop it
-            end
-        end
-
-        if name == "renzoku_finish" and p.motion_id == 22 and host.from and host.rate then
-            -- Scale the slide to the dash distance. _ActionTrg2 starts the return warp and restores facing.
-            local way = core.position(p.hunter) - host.from
-            way.y = 0
-
-            if kit.in_window(flags, "ActionFlag2", frame) and way:length() > 0.01 and WP.turn and FRONT then
-                p.hunter:call(WP.turn, way:normalized(), P.finish_turn_speed * dt, FRONT)
-            end
-
-            if kit.in_window(flags, "ActionFlag3", frame) and WP.object and WP.forward then
-                wp03.back = { rate = host.rate, axis = forward_of(p) }
-            end
-
-            local at = data.motions[22].trigger and data.motions[22].trigger.ActionTrg2
-            if at and frame >= at[1] and host.lift and host.lift.time > LIFT_OVER then
-                host.returned = true -- a lift that is still on uses this trigger up, then there is no warp
-            end
-
-            if not host.returned and at and frame >= at[1] then
-                host.returned = true
-
-                core.guard("finisher return", function()
-                    local turn = sdk.find_type_definition("System.Nullable`1<via.Quaternion>")
-                    local option = sdk.find_type_definition("System.Nullable`1<ace.mcPhantomWarp.OPTION>")
-                    local how = option and ValueType.new(option)
-                    if WP.warp and turn and how and how.write_byte then
-                        -- same option as the beta (Nullable<OPTION>, value at +4): TargetMode IGNORE_BLEND, with
-                        -- ApplyMotionDiffPosition and ApplyMotionDiffRotation on
-                        how:write_byte(0x0, 1)
-                        how:write_byte(0x14, 1)
-                        how:write_dword(0x18, 1)
-                        how:write_dword(0x1c, 0x01010101)
-                        p.hunter:call(WP.warp, host.from, ValueType.new(turn), 0.2, how)
-                    end
-
-                    local action = WP.turn_to and WP.action_object and current_action(p)
-                    if action then
-                        action:call(WP.turn_to, host.facing, 0.4, 0, 8)
-                    end
-                end)
-            end
-        end
-
-        if name ~= "renzoku_finish" or p.motion_id == 22 then
-            -- the motion speed is set every frame, with the Quick Sheathe rate during _ActionFlag1
-            local skill = kit.in_window(flags, "ActionFlag1", frame) and WP.skill and WP.sheathe_rate
-                and p.hunter:call(WP.skill)
-            wp03.speed_now = skill and skill:call(WP.sheathe_rate) or 1.0
-        end
-
-        local context = name == "double_slash" and WP.is_aim and WP.context and p.hunter:call(WP.context)
-        if context and context:call(WP.is_aim) == true and kit.in_window(flags, "AimTurn", frame) then
-            -- Focus Mode: while the body turns to the aim, the slide keeps the direction of the start
-            wp03.slide = host.way
-        end
-    end
-
-    local roll = ROLL_FIRST[name] and kit.accepted(p, COMMAND.DODGE)
-
-    if roll then
-        kit.take_out(p, { COMMAND.ATTACK_00 })
-    end
-
-    -- Double Slash: ATTACK_01 in Special Sheathe, also while it turns toward the aim
-    local stance = parts.on_action(p, "cIaiWpOff") and p.bank == data.main_bank
-        and parts.open(p, cancel, "IAI_MOVE_WP_OFF_SLASH")
-    local slash_pre, slash_open = kit.window(cancel, "IAI_MOVE_WP_OFF_SLASH", frame)
-    local double = parts.taken(p, "ATTACK_01", slash_pre, stance or slash_open)
-
-    -- Iai Slash comes first, and from a knockdown the Iai Spirit Slash as well
-    if double and not roll and not kit.accepted(p, COMMAND.ATTACK_00)
-        and not (name == "down_sheathe" and kit.accepted(p, COMMAND.ATTACK_SP)) then
-        local stamina = WP.stamina and p.hunter:call(WP.stamina)
-        if not stamina or not WP.stamina_enough
-            or stamina:call(WP.stamina_enough, P.double_slash_stamina, false) == true then
-            local way = kit.steering(p) and kit.input_dir(p)
-
-            if not wp03.start(p, "double_slash", nil, { way = way or (WP.object and forward_of(p)),
-                stick = way ~= nil and way ~= false, below = "dodge" }) then
-                return false
-            end
-
-            if stamina and WP.stamina_use then
-                stamina:call(WP.stamina_use, P.double_slash_stamina)
-            end
-
-            return true
-        end
-    end
-
-    if not host and core.guard("knockdown sheathe", knockdown, p) then
         return true
-    end
-
-    if parts.boost_idle(p, cancel) then
-        return wp03.start(p, "boost_action")
-    end
-
-    -- Spirit Charge while walking uses blend trees, which are not in the exported tables. Their motions (20/275 to 278)
-    -- have the windows open throughout, so the upper body's motion decides (finish_windows).
-    if not cancel and not host and parts.on_action(p, "cKijinChargeWalk", "cKijinChargeWalkStop") then
-        cancel, flags = WALK_CHARGE, WALK_CHARGE
     end
 
     if parts.boost_window(p, cancel, flags) then
@@ -2126,20 +1923,109 @@ local function rules(p, dt)
     end
 
     parts.chord_first(p, cancel)
+end
 
-    if not host and parts.on_action(p, "cUseItemToishi") then
-        local attacked = whetstone_attack(p)
-        return core.guard("whetstone", parts.late_rows, p, WHETSTONE_ROWS, attacked, "walk") or attacked
+local function sheathe_motion(p, host, name, dt, flags)
+    local frame = p.frame
+
+    -- first phase of Double Slash and the knockdown sheathe, turn phase of the finisher
+    if name == "double_slash" and WP.on_status and STAMINA_STOP then
+        p.hunter:call(WP.on_status, STAMINA_STOP) -- no stamina recovery during the slash
     end
 
-    if not host and parts.on_action(p, "cASkill004Dodge")
-        and core.guard("mantle dodge", parts.late_rows, p, MANTLE_ROWS, false, "dodge step walk") then
-        return true
+    -- the knockdown sheathe turns to the aim during its whole motion
+    if name == "down_sheathe" and WP.is_aim and WP.aim_look and WP.context then
+        local context = p.hunter:call(WP.context)
+        if context and context:call(WP.is_aim) == true then
+            p.hunter:call(WP.aim_look, P.aim_turn.rate)
+        end
     end
 
-    if not cancel then
-        return
+    -- not aiming, it turns once toward the stick held when it started, at _ActionTrg1 (beta 0x5f94a7a)
+    local trigger = name == "down_sheathe" and p.bank == data.bank and p.motion_id == host.motion
+        and (data.motions[p.motion_id] or {}).trigger
+    if trigger and trigger.ActionTrg1 and not host.stick_turned and p.frame >= trigger.ActionTrg1[1] then
+        host.stick_turned = true
+        local context = WP.context and p.hunter:call(WP.context)
+        local arg = context and WP.action_arg and context:call(WP.action_arg)
+        local action = arg and current_action(p)
+
+        if action and context:call(WP.is_aim) ~= true and arg:call(WP.start_on) == true then
+            action:call(WP.turn_to, arg:call(WP.start_dir), P.down_sheathe_turn, 0, 8)
+        end
     end
+
+    if name == "renzoku_finish" and WP.flag_on then
+        -- the dash goes through its target: no pushing against characters, and root motion stays level
+        for _, flag in ipairs(FINISH_FLAGS) do
+            p.hunter:call(WP.flag_on, flag)
+        end
+
+        local action = WP.dash_through and sheathe_action(p)
+        if action then
+            action:call(WP.dash_through) -- the objects a roll passes through do not stop it
+        end
+    end
+
+    if name == "renzoku_finish" and p.motion_id == 22 and host.from and host.rate then
+        -- Scale the slide to the dash distance. _ActionTrg2 starts the return warp and restores facing.
+        local way = core.position(p.hunter) - host.from
+        way.y = 0
+
+        if kit.in_window(flags, "ActionFlag2", frame) and way:length() > 0.01 and WP.turn and FRONT then
+            p.hunter:call(WP.turn, way:normalized(), P.finish_turn_speed * dt, FRONT)
+        end
+
+        if kit.in_window(flags, "ActionFlag3", frame) and WP.object and WP.forward then
+            wp03.back = { rate = host.rate, axis = forward_of(p) }
+        end
+
+        local at = data.motions[22].trigger and data.motions[22].trigger.ActionTrg2
+        if at and frame >= at[1] and host.lift and host.lift.time > LIFT_OVER then
+            host.returned = true -- a lift that is still on uses this trigger up, then there is no warp
+        end
+
+        if not host.returned and at and frame >= at[1] then
+            host.returned = true
+
+            core.guard("finisher return", function()
+                local turn = sdk.find_type_definition("System.Nullable`1<via.Quaternion>")
+                local option = sdk.find_type_definition("System.Nullable`1<ace.mcPhantomWarp.OPTION>")
+                local how = option and ValueType.new(option)
+                if WP.warp and turn and how and how.write_byte then
+                    -- same option as the beta (Nullable<OPTION>, value at +4): TargetMode IGNORE_BLEND, with
+                    -- ApplyMotionDiffPosition and ApplyMotionDiffRotation on
+                    how:write_byte(0x0, 1)
+                    how:write_byte(0x14, 1)
+                    how:write_dword(0x18, 1)
+                    how:write_dword(0x1c, 0x01010101)
+                    p.hunter:call(WP.warp, host.from, ValueType.new(turn), 0.2, how)
+                end
+
+                local action = WP.turn_to and WP.action_object and current_action(p)
+                if action then
+                    action:call(WP.turn_to, host.facing, 0.4, 0, 8)
+                end
+            end)
+        end
+    end
+
+    if name ~= "renzoku_finish" or p.motion_id == 22 then
+        -- the motion speed is set every frame, with the Quick Sheathe rate during _ActionFlag1
+        local skill = kit.in_window(flags, "ActionFlag1", frame) and WP.skill and WP.sheathe_rate
+            and p.hunter:call(WP.skill)
+        wp03.speed_now = skill and skill:call(WP.sheathe_rate) or 1.0
+    end
+
+    local context = name == "double_slash" and WP.is_aim and WP.context and p.hunter:call(WP.context)
+    if context and context:call(WP.is_aim) == true and kit.in_window(flags, "AimTurn", frame) then
+        -- Focus Mode: while the body turns to the aim, the slide keeps the direction of the start
+        wp03.slide = host.way
+    end
+end
+
+local function attack_followups(p, host, name, press, cancel, flags)
+    local frame = p.frame
 
     -- BOOST_TRIGGER in a trigger window flashes the gauge if there is not enough
     if kit.in_window(flags, "Basic02_BoostTriggerTiming", frame) and parts.trigger_input() then
@@ -2312,6 +2198,140 @@ local function rules(p, dt)
     end
 end
 
+local function rules(p, dt)
+    local host, press = wp03.host, wp03.press
+    wp03.press = nil
+
+    if host and host.stale then
+        return
+    end
+
+    local name = host and host.applied and host.name
+    local _, cancel, flags = tracks(p)
+    local frame = p.frame
+
+    if name == "boost_on" then
+        -- Boost turns on at _ActionTrg1. No rumble here, the motion has its own
+        local trigger = p.bank == data.bank and data.motions[p.motion_id] and data.motions[p.motion_id].trigger
+        if not host.requested and trigger and frame >= trigger.ActionTrg1[1] then
+            host.requested = true
+            kit.switch_on(true) -- whatever the cooldown the gesture started
+        end
+    end
+
+    if name == "boost_on" or name == "boost_failed" then
+        if parts.boost_window(p, cancel, flags) then
+            return wp03.start(p, "boost_action")
+        end
+
+        parts.chord_first(p, cancel)
+        return
+    end
+
+    if (name == "boost_action" or name == "renzoku" or name == "renzoku_finish") and WP.flag_on then
+        for _, flag in ipairs(NO_SEIKRET) do
+            p.hunter:call(WP.flag_on, flag)
+        end
+    end
+
+    if name == "boost_action" then
+        return stance_input(p, host, dt, cancel, flags)
+    elseif name == "renzoku" then
+        return multislash_input(p, host, dt, cancel, flags)
+    end
+
+    if (name == "close_move" or name == "close_slash" or name == "close_hit") and WP.flag_on and NO_FLOW then
+        p.hunter:call(WP.flag_on, NO_FLOW)
+    end
+
+    if name == "close_slash" or name == "close_hit" then
+        kit.armor(p)
+    end
+
+    if name == "close_move" then
+        return crescent_dash(p, host, dt, cancel, flags)
+    end
+
+    if name == "close_slash" and wp03.slash_landed then
+        return wp03.start(p, "close_hit") -- the slash hit
+    end
+
+    if name == "finish" then
+        kit.armor(p)
+    end
+
+    if (name == "double_slash" or name == "renzoku_finish" or name == "down_sheathe") and host.bank == data.bank then
+        sheathe_motion(p, host, name, dt, flags)
+    end
+
+    local roll = ROLL_FIRST[name] and kit.accepted(p, COMMAND.DODGE)
+
+    if roll then
+        kit.take_out(p, { COMMAND.ATTACK_00 })
+    end
+
+    -- Double Slash: ATTACK_01 in Special Sheathe, also while it turns toward the aim
+    local stance = parts.on_action(p, "cIaiWpOff") and p.bank == data.main_bank
+        and parts.open(p, cancel, "IAI_MOVE_WP_OFF_SLASH")
+    local slash_pre, slash_open = kit.window(cancel, "IAI_MOVE_WP_OFF_SLASH", frame)
+    local double = parts.taken(p, "ATTACK_01", slash_pre, stance or slash_open)
+
+    -- Iai Slash comes first, and from a knockdown the Iai Spirit Slash as well
+    if double and not roll and not kit.accepted(p, COMMAND.ATTACK_00)
+        and not (name == "down_sheathe" and kit.accepted(p, COMMAND.ATTACK_SP)) then
+        local stamina = WP.stamina and p.hunter:call(WP.stamina)
+        if not stamina or not WP.stamina_enough
+            or stamina:call(WP.stamina_enough, P.double_slash_stamina, false) == true then
+            local way = kit.steering(p) and kit.input_dir(p)
+
+            if not wp03.start(p, "double_slash", nil, { way = way or (WP.object and forward_of(p)),
+                stick = way ~= nil and way ~= false, below = "dodge" }) then
+                return false
+            end
+
+            if stamina and WP.stamina_use then
+                stamina:call(WP.stamina_use, P.double_slash_stamina)
+            end
+
+            return true
+        end
+    end
+
+    if not host and core.guard("knockdown sheathe", knockdown, p) then
+        return true
+    end
+
+    if parts.boost_idle(p, cancel) then
+        return wp03.start(p, "boost_action")
+    end
+
+    -- Spirit Charge while walking uses blend trees, which are not in the exported tables. Their motions (20/275 to 278)
+    -- have the windows open throughout, so the upper body's motion decides (finish_windows).
+    if not cancel and not host and parts.on_action(p, "cKijinChargeWalk", "cKijinChargeWalkStop") then
+        cancel, flags = WALK_CHARGE, WALK_CHARGE
+    end
+
+    if parts.boost_window(p, cancel, flags) then
+        return wp03.start(p, "boost_action")
+    end
+
+    parts.chord_first(p, cancel)
+
+    if not host and parts.on_action(p, "cUseItemToishi") then
+        local attacked = whetstone_attack(p)
+        return core.guard("whetstone", parts.late_rows, p, WHETSTONE_ROWS, attacked, "walk") or attacked
+    end
+
+    if not host and parts.on_action(p, "cASkill004Dodge")
+        and core.guard("mantle dodge", parts.late_rows, p, MANTLE_ROWS, false, "dodge step walk") then
+        return true
+    end
+
+    if cancel then
+        return attack_followups(p, host, name, press, cancel, flags)
+    end
+end
+
 -- cBoostRenzokuSlash.doUpdate (0x109efb6) ends a missed rush at _ActionTrg1.
 -- cActionEndToRequestAction (0x13105f0) starts the finisher next frame.
 function updates.renzoku_end(p)
@@ -2323,7 +2343,7 @@ function updates.renzoku_end(p)
 
     local m = data.motions[20]
 
-    if kit.motion_over(p) then
+    if motions.over(p) then
         host.ended = p.frame
     elseif host.missed then
         for _, at in ipairs(m.trigger and m.trigger.ActionTrg1 or {}) do
@@ -2342,7 +2362,7 @@ function updates.foresight_short(p)
     if not wp03.host and boost.active and parts.on_action(p, "cMikiriSlash") and p.bank == data.main_bank
         and p.motion_id == MIKIRI_RED and p.handling:get_field("IsMikiriSuccessed") == true
         and kit.in_window(flags, "ActionFlag1", p.frame) and data.motions[MIKIRI_SHORT] then
-        kit.set_motion(p, data.bank << 12 | MIKIRI_SHORT)
+        motions.set(p, data.bank << 12 | MIKIRI_SHORT)
     end
 end
 
@@ -2411,7 +2431,7 @@ local function aim_turn(p)
 
     if not aim_turn_window(p) then
         if stepping then
-            kit.sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
+            motions.sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
         end
 
         wp03.turning = nil
@@ -2422,7 +2442,7 @@ local function aim_turn(p)
     if state == "L" or state == "R" then
         local motion = AIM_TURN_STEP[state]
 
-        kit.sub_motion(p, 4, data.bank, motion, {
+        motions.set_sub(p, 4, data.bank, motion, {
             moving = 1.0,
             speed = 1.0,
             observe = true,
@@ -2433,7 +2453,7 @@ local function aim_turn(p)
         stepping = true
     elseif state ~= "KEEP" then
         if stepping then
-            kit.sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
+            motions.sub_end(p, 4, data.bank, AIM_TURN_STEP[turning])
         end
 
         wp03.turning = state
@@ -2550,8 +2570,8 @@ function wp03.update(p, dt)
         loop.tries = loop.tries - 1
 
         if parts.on_action(p, "cKijinCharge") then
-            if p.bank << 12 | p.motion_id ~= CHARGE_LOOP and not kit.linking(p) then
-                kit.set_motion_after(p, CHARGE_LOOP, loop.from) -- the start motion won
+            if p.bank << 12 | p.motion_id ~= CHARGE_LOOP and not motions.linking(p) then
+                motions.set_after(p, CHARGE_LOOP, loop.from) -- the start motion won
             end
 
             wp03.charge_loop = nil
@@ -2754,7 +2774,7 @@ local function quick_charge_entered(p, action, before)
     action:set_field("_Phase", 1)
     -- doEnter just set the start motion, so put the loop over it. The next update checks that it stayed.
     local from = { id = data.bank << 12 | MIKIRI_SHORT, frame = p.motion_id == MIKIRI_SHORT and p.frame or 0.0 }
-    kit.set_motion_after(p, CHARGE_LOOP, from)
+    motions.set_after(p, CHARGE_LOOP, from)
     wp03.charge_loop = { from = from, tries = 3 }
 end
 
@@ -2891,25 +2911,7 @@ function wp03.guide_id(p, category, index)
     return id, call
 end
 
-function wp03.guide_when(when)
-    if when == "trigger" then
-        return wp03.trigger_row == true
-    end
-
-    local boosted = boost.active and not wp03.trigger_row
-
-    if when == "noboost" then
-        return not boosted
-    end
-
-    return boosted
-end
-
 wp03.combo_rules = data.combo and WP.combo_table and { table = WP.combo_table, rows = data.combo.rows }
-
-function wp03.combo_when()
-    return wp03.guide_when("boost")
-end
 
 -- The attack the beta's table would have taken in this frame after a stealth attack, or nil. `work`: the row's first
 -- argument.
@@ -3014,7 +3016,7 @@ local function refuse(args, field)
         else
             local motion = host.bank == data.bank and data.motions[p.motion_id]
             local over = motion and not motion.loops and not host.move.loop and host.name ~= "renzoku"
-                and not (host.move.next and host.move.next[p.motion_id]) and kit.motion_over(p)
+                and not (host.move.next and host.move.next[p.motion_id]) and motions.over(p)
             -- in PHASE_2 of the sheathing moves ATTACK_SP is the Instant's, also where the normal slash's window is open
             local instant = host.move.sheathe and class:find("^cIaiKijinSlash") ~= nil
                 and kit.phase_now(motion, p.frame) == "PHASE_2"

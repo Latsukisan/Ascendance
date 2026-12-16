@@ -1,4 +1,5 @@
 local core = require("ascendance.core")
+local motions = require("ascendance.motions")
 local boost = require("ascendance.boost")
 local bracer = require("ascendance.bracer")
 local fx = require("ascendance.fx")
@@ -519,7 +520,7 @@ local function drop_host()
 end
 
 local function show_standing(p, host)
-    kit.set_motion(p, id(STANDING[host.name].motion))
+    motions.set(p, id(STANDING[host.name].motion))
     host.shown, host.class = true, wp00.class
 end
 
@@ -867,7 +868,7 @@ local function full_charge(p, motion, fresh)
     change(wp00.tuned, action, TRUE_CHARGE)
     action:set_field("_Phase", PHASE_START)
     action:set_field("_NeedLoopMotion", false)
-    kit.set_motion(p, id(motion))
+    motions.set(p, id(motion))
     charge.full, charge.fresh, charge.released = true, fresh, false
 
     if not fresh then -- a level up motion on the upper body ends
@@ -1354,7 +1355,7 @@ local function true_charge_update(p)
             full_charge(p, 78, true)
         elseif action then
             action:set_field("_Phase", PHASE_LOOP)
-            kit.set_motion(p, action:get_field("_ChargeMotion"))
+            motions.set(p, action:get_field("_ChargeMotion"))
         end
 
         return
@@ -1409,7 +1410,7 @@ local function strong_charge(p)
         if action then -- the beta's own cStrongCharge starts here
             own_start_turn(host.notes, action)
             action:set_field("_Phase", PHASE_LOOP)
-            kit.set_motion(p, action:get_field("_ChargeMotion"))
+            motions.set(p, action:get_field("_ChargeMotion"))
         end
     end
 end
@@ -1451,12 +1452,12 @@ function RULES.leap(p, host, dt, flags)
 
         if math.abs(angle) > LEAP_SIDE then
             host.turning = true
-            kit.set_motion(p, id(angle > 0 and 44 or 45))
+            motions.set(p, id(angle > 0 and 44 or 45))
         end
     elseif host.turning and (p.motion_id == 44 or p.motion_id == 45) then
-        if kit.motion_over(p) then
+        if motions.over(p) then
             host.turning = false
-            kit.set_motion(p, id(40), LEAP_SECOND)
+            motions.set(p, id(40), LEAP_SECOND)
         end
     end
 end
@@ -1472,7 +1473,7 @@ function RULES.spin(p, host, dt, flags)
         end
 
         if p.frame > SPIN_ADD[1] and p.frame < SPIN_ADD[2] then
-            kit.set_motion(p, id(53), SPIN_ADD[1] - dt * 60, true)
+            motions.set(p, id(53), SPIN_ADD[1] - dt * 60, true)
         end
     end
 
@@ -1519,7 +1520,7 @@ function RULES.walk_charge(p, host, dt, flags, cancel)
             turn_to_stick(p, action, true) -- the stick is still held if the stamina ran out (doEnter 0x60711a0)
         end
 
-        kit.set_motion(p, id(4))
+        motions.set(p, id(4))
     end
 end
 
@@ -1784,7 +1785,7 @@ local function guard(p, cancel, dt)
         if class == "cGuard" and wp00.guarding ~= nil then
             action:set_field("_Phase", PHASE_START)
             action:set_field("_CurrentAimTurnState", TURN_NONE)
-            kit.set_motion(p, action:get_field("_StartMotionID"))
+            motions.set(p, action:get_field("_StartMotionID"))
         end
 
         wp00.guarding = on
@@ -1799,16 +1800,16 @@ local function guard(p, cancel, dt)
     local arm = wp00.arm
 
     if class == "cGuard" and on then
-        local raised = arm and (arm.motion == ARM.hold or kit.sub_over(p, 0, data.bank, ARM.raise))
+        local raised = arm and (arm.motion == ARM.hold or motions.sub_over(p, 0, data.bank, ARM.raise))
         local motion = (raised or not arm and action:get_field("_Phase") ~= PHASE_START) and ARM.hold or ARM.raise
 
         if not arm or arm.motion ~= motion then
-            kit.sub_motion(p, 0, data.bank, motion,
+            motions.set_sub(p, 0, data.bank, motion,
                 { moving = 1.0, speed = 1.0, observe = true, connect = data.sub_connect[motion] })
             wp00.arm = { motion = motion }
         end
     elseif arm then
-        kit.sub_end(p, 0, data.bank, arm.motion)
+        motions.sub_end(p, 0, data.bank, arm.motion)
         wp00.arm = nil
     end
 
@@ -2079,7 +2080,7 @@ local function update_standing(p, host)
 
         if host.class ~= wp00.class then -- the idle action changed, continue on the new one
             host.class, host.lost = wp00.class, 0
-            kit.set_motion(p, id(show.motion), host.frame or 0)
+            motions.set(p, id(show.motion), host.frame or 0)
         elseif host.lost > 2 then
             cut_short(host)
         end
@@ -2094,14 +2095,14 @@ local function update_standing(p, host)
         kit.switch_on(true) -- no rumble, the motion has its own; ignores the cooldown the gesture started
     end
 
-    if kit.motion_over(p) and not host.held and kit.hold_last_frame(p, p.seconds) then
+    if motions.over(p) and not host.held and motions.hold_last_frame(p, p.seconds) then
         host.held = true
-    elseif kit.motion_over(p) then
+    elseif motions.over(p) then
         local rest = wp00.rest[wp00.class] or wp00.rest.cIdle
         wp00.host = nil
 
         if rest then
-            kit.set_motion(p, rest)
+            motions.set(p, rest)
         end
     end
 end
@@ -2681,25 +2682,7 @@ wp00.guide_lit = data.guide and {
         core.enum("app.ActionGuideID.WP00_Fixed", "WP00_VERTICAL_SLASH")),
 }
 
-function wp00.guide_when(when)
-    if when == "trigger" then
-        return wp00.trigger_row == true
-    end
-
-    local boosted = boost.active and not wp00.trigger_row
-
-    if when == "noboost" then
-        return not boosted
-    end
-
-    return boosted
-end
-
 wp00.combo_rules = data.combo and WP.combo_table and { table = WP.combo_table, rows = data.combo.rows }
-
-function wp00.combo_when()
-    return wp00.guide_when("boost")
-end
 
 local function strike_rows(param)
     local guide = param and param:get_type_definition():is_a("app.ACTION_GUIDE_VIEW_PARAM")
@@ -2998,7 +2981,7 @@ function wp00.install()
             if wp00.class == "cUpSlash" and p.bank == data.main_bank and p.motion_id == cut[1] and p.frame >= cut[2]
                 and not wp00.cut then
                 wp00.cut = true
-                core.guard("lead-in cut", kit.set_motion, p, data.main_bank << 12 | cut[3], cut[4] + p.frame - cut[2])
+                core.guard("lead-in cut", motions.set, p, data.main_bank << 12 | cut[3], cut[4] + p.frame - cut[2])
             elseif wp00.class ~= "cUpSlash" then
                 wp00.cut = false
             end
