@@ -6,6 +6,8 @@ local DEFAULTS = {
     enabled = true,
     hud = true,
     evade_input = 0, -- Evasion Input Settings for Weapons: type 1, type 2
+    hint_stocks_shown = 0,
+    hint_boosted_shown = 0,
     bracer_level = 1, -- the beta reads this from the equipped bracer
     bracer_style = 0,                   -- GauntletDef parts type: 0 mini model, 1 old model, 2 empty
     pad_boost_toggle = 4096 + 8192, -- L3 + R3, as in the beta
@@ -101,7 +103,8 @@ local API = core.api {
     elapsed = { "app.cHunterWeaponHandlingBase", "get_ElapsedSecond()" },
     weapon_on = { "app.HunterCharacter", "get_IsWeaponOn()" },
     combat = { "app.HunterCharacter", "get_IsCombat()" },
-    combat_angry = { "app.HunterCharacter", "get_IsCombatAngryBoss()" },
+    skill = { "app.HunterCharacter", "get_HunterSkill()" },
+    combat_angry = { "app.cHunterSkill", "isCombatAngryBoss(app.HunterCharacter)" },
     request = { "app.HunterCharacter", "changeActionRequest(app.AppActionDef.LAYER, ace.ACTION_ID, System.Boolean)" },
     base_controller = { "app.CharacterBase", "get_BaseActionController()" },
     motion_component = { "app.CharacterBase", "get_MotionComponent()" },
@@ -148,6 +151,7 @@ local API = core.api {
     global_param = { "app.cPlayerCatalogHolder", "get_GlobalParam()" },
     stick_min = { "app.user_data.PlayerGlobalParam", "get_LStickThreshold_Min()" },
     key_mask = { "app.GameInputManager", "isActivePlayerButtonMask(app.PlayerDef.MASK_GROUP_BIT)" },
+    stage = { "app.MasterFieldManager", "get_CurrentStage()" },
     frame_seconds = { "ace.WorkRate", "getAppElapsedSecond()" },
     key_down = { "via.hid.KeyboardDevice", "isDown(via.hid.KeyboardKey)" },
     mouse_down = { "via.hid.MouseDevice", "isDown(via.hid.MouseButton)" },
@@ -165,19 +169,31 @@ function core.find_control(node, path)
     return node
 end
 
+-- guid: its 16 bytes as four numbers, the way the build exports a text's id
+function core.write_guid(object, field, guid)
+    local at = object:get_type_definition():get_field(field):get_offset_from_base()
+
+    for k = 1, 4 do
+        object:write_dword(at + 4 * (k - 1), guid[k])
+    end
+end
+
 local LAYER_BASE = core.enum("app.AppActionDef.LAYER", "BASE")
 local LAYER_SUB = core.enum("app.AppActionDef.LAYER", "SUB")
 local FLAG = {}
 
-for _, name in ipairs({ "BONFIRE", "IN_TENT", "IN_TEMP_TENT", "FAST_TRAVELING", "UNDER_WATER", "OPEN_ITEM_SLIDER",
-    "EGG_CARRYING", "HALF_COMBAT", "EX_FIELD" }) do
+for _, name in ipairs({ "BONFIRE", "IN_TENT", "IN_TEMP_TENT", "FAST_TRAVELING", "UNDER_WATER", "HALF_COMBAT",
+    "EX_FIELD", "DRAW_OFF", "DRAW_OFF_DIALOGUE", "ALPHA_ZERO", "DISABLE_CALL_EFFECT", "WP_DRAW_OFF", "WP_ALPHA_ZERO", "PERFECT_STEALTH",
+    "COMBAT_ANGRY_BOSS" }) do
     FLAG[name] = core.enum("app.HunterDef.CONTINUE_FLAG", name)
 end
 
 local ATTR_MOUNTED = core.enum("app.HunterDef.ACTION_ATTR", "BATTLE_RIDING")
 local ATTR_DIE = core.enum("app.HunterDef.ACTION_ATTR", "DIE")
 local ATTR_RESPAWN = core.enum("app.HunterDef.ACTION_ATTR", "RESPAWN")
+local ATTR_DAMAGE = core.enum("app.HunterDef.ACTION_ATTR", "DAMAGE")
 local STORY_HALT = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "STORY_HALT_FORCE_ACTION_END")
+local TRAINING_AREA = core.enum("app.FieldDef.STAGE", "ST503")
 local TOP_DIALOGUE = core.enum("app.DialogueManager.CONTINUE_FLAG", "TOP_DIALOGUE_PLAYING")
 
 local COMMAND = {} -- app.PlayerCommand.TYPE values, these follow the player's key bindings
@@ -276,22 +292,29 @@ function core.snapshot()
     local cooking = action and API.in_cutscene and hunter:call(API.in_cutscene) == true and not flag("BONFIRE")
         and action:get_type_definition():is_a("app.PlayerCommonAction.cBonfireCooking")
 
+    local fields = sdk.get_managed_singleton("app.MasterFieldManager")
     local camp = hunter:call(API.life_area) == true
     local travel = flag("FAST_TRAVELING")
     local tent = flag("IN_TENT") or flag("IN_TEMP_TENT") or hunter:call(API.in_tent) == true
     local handling = hunter:call(API.handling)
+    local skill = API.skill and hunter:call(API.skill)
 
     local p = {
         hunter = hunter,
         commands = commands,
         entity = entity,
         camp = camp,
-        slider = flag("OPEN_ITEM_SLIDER") or flag("EGG_CARRYING"), -- same check as GaugeOpenManager._IsOpenGauge
+        training = fields ~= nil and API.stage ~= nil and TRAINING_AREA ~= nil
+            and fields:call(API.stage) == TRAINING_AREA,
         -- gauge and timer are paused
         rest = fainted or camp or travel or tent or flag("BONFIRE") or attr(ATTR_MOUNTED) or story_halt or event
             or dialogue,
         -- Boost ends
         halt = fainted or camp or travel or tent or flag("UNDER_WATER") or flag("EX_FIELD") or cooking,
+        event = event,
+        health_left = health_left,
+        -- the first action of any hit reaction, see changeActionRequestWithDamageCheck (base game 0x8731430)
+        hurt = attr(ATTR_DAMAGE),
         motion = motion,
         layer = layer,
         weapon = hunter:call(API.weapon_type),
@@ -300,8 +323,11 @@ function core.snapshot()
         seconds = handling and API.elapsed and handling:call(API.elapsed) or nil,
         drawn = hunter:call(API.weapon_on),
         combat = hunter:call(API.combat),
+        stealth = flag("PERFECT_STEALTH"),
         half_combat = flag("HALF_COMBAT"),
-        angry = hunter:call(API.combat_angry),
+        -- an enraged monster this hunter fights, as in get_IsChallenger (beta 0x2fc0d0)
+        angry = skill ~= nil and API.combat_angry ~= nil and skill:call(API.combat_angry, hunter) == true,
+        angry_boss = flag("COMBAT_ANGRY_BOSS"),
         boss = hunter:call(API.combat_boss),
         category = sdk.get_native_field(id, ACTION_ID, "_Category"),
         index = sdk.get_native_field(id, ACTION_ID, "_Index"),

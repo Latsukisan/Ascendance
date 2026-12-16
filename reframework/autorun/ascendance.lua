@@ -8,6 +8,8 @@ local guide = require("ascendance.guide")
 local combo = require("ascendance.combo")
 local kit = require("ascendance.kit")
 local loading = require("ascendance.loading")
+local training = require("ascendance.training")
+local hints = require("ascendance.hints")
 local wp03 = require("ascendance.wp03")
 local weapons = { wp03 }
 local common = require("ascendance.data.common")
@@ -35,6 +37,7 @@ core.guard("install", guide.label_tabs, common.play_guide.tabs)
 core.guard("install", guide.mark_new, common.play_guide.new)
 core.guard("install", combo.install, weapon_of)
 core.guard("install", loading.install)
+core.guard("install", training.install)
 
 -- Requests all resources up front, so they are loaded by the time something needs them.
 local function preload()
@@ -128,6 +131,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
             core.guard("key delays", kit.restore_lags)
 
             if p then
+                core.guard("boost", boost.update, dt, p) -- Boost and the gauge go on with every weapon
                 hud.hide()
             else
                 -- title screen or quitting: remove everything the mod added to the scene
@@ -167,6 +171,7 @@ re.on_pre_application_entry("LateUpdateBehavior", function()
         core.guard("weapon update", kit.updated) -- where the weapon's update did not run
     end
 
+    core.guard("hints", hints.update)
 
     if not weapon then
         return

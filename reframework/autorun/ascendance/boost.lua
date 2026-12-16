@@ -1,5 +1,3 @@
--- Boost gauge and timer, ported from the beta's app.cHunterBoostAbility. The values are the beta's own
--- BoostAbilityParam, see data/.
 local core = require("ascendance.core")
 
 local OFF, ON, ON_EMPTY = 0, 1, 2 -- cHunterBoostAbility.BoostCondition
@@ -8,21 +6,30 @@ local boost = {
     rules = nil,
     gauge = 0,
     condition = OFF,
-    active = false,                  -- condition ~= OFF
-    timer = 0, limit = 0, -- the timer counts up to its limit
-    enabled = false, timeout = false,
+    active = false, -- condition ~= OFF
+    timer = 0, -- counts up to limit
+    limit = 0,
+    enabled = false,
+    timeout = false,
     add_count = 0, -- timer extensions used
     interval = -1, -- cooldown before the next Boost
     armor = -1, -- hyper armor time left
     angry = false, -- already got the gain for an enraged monster
-    refused = -1, decided = -1, -- while one of these runs, a refused input does not flash the gauge
+    -- while one of these runs, a refused input does not flash the gauge
+    refused = -1,
+    decided = -1,
     -- set by the weapon module every frame, cleared after each update
     keep = false, -- the current action keeps Boost on
     held = false, -- the same with a priority, see boost.hold
     broken = false,
     priority = -1,
     motion_rate = 1, -- how fast the current motion drains the timer
+    -- "Boost Gauge" of the Training Settings: nil (normal), "full" or "available". It lasts until the title screen.
+    training = nil,
+    mode = nil, -- the same while the hunter is in the training area
+    stocks = -1, -- full stocks at the last update, -1 before the first
     events = {}, -- { kind, gauge, timer } for the HUD, which clears the list
+    ran_out = false, -- the last end of Boost came from its timer or keep, not from a request
 }
 
 boost.OFF, boost.ON, boost.ON_EMPTY = OFF, ON, ON_EMPTY
@@ -36,7 +43,6 @@ local HYPER_ARMOR = core.enum("app.HunterDef.STATUS_FLAG", "HYPER_ARMOR")
 -- Guid of app.PlCommonPadVibration.BOOST_ON
 local BOOST_ON = { 0x0afb6ffc, 0xa45b, 0x4fc8, 0x82, 0xd4, 0x75, 0x40, 0x18, 0x33, 0x47, 0x7e }
 
--- Pad rumble for Boost on.
 local function vibrate()
     local guid = ValueType.new(sdk.find_type_definition("System.Guid"))
     guid:set_field("mData1", BOOST_ON[1])
@@ -72,7 +78,7 @@ function boost.setup(rules)
     boost.condition, boost.active = OFF, false
     boost.timer, boost.limit, boost.enabled, boost.timeout = 0, 0, false, false
     boost.add_count, boost.interval, boost.armor, boost.angry = 0, -1, -1, false
-    boost.refused, boost.decided = -1, -1
+    boost.refused, boost.decided, boost.stocks = -1, -1, -1
 end
 
 -- Switches to another weapon's rules. Gauge and timer carry over.
@@ -99,9 +105,12 @@ function boost.need()
     return level().need
 end
 
+local requested = false -- inside a request, which ends Boost at once
+
 local function set_condition(value)
     if boost.condition ~= OFF and value == OFF then
         emit("off")
+        boost.ran_out = not requested
     end
 
     boost.condition, boost.active = value, value ~= OFF
@@ -152,18 +161,39 @@ function boost.available(usage)
         return false
     end
 
-    -- not during the cooldown, or where it would end immediately (camps)
-    return usage ~= "BOOST" or (boost.interval < 0 and not boost.halted)
+    -- not during the cooldown
+    return usage ~= "BOOST" or boost.interval < 0
 end
 
--- Flashes the gauge if there is not enough for the input. Call it on the press, before spending anything.
+-- A Boost on or off gesture starts. Boost on also starts the cooldown here, before its trigger turns Boost on whatever
+-- the cooldown (cBoostOnOffSubBase.doEnter, beta 0x5cb66a9 and 0x5cb66f4; the sheathed cBoostOn, 0x60ac948, 0xadbc76f).
+function boost.gesture_started(on)
+    boost.decided = boost.rules.param.ErrorInputIntervalTime
+
+    if on then
+        boost.interval = boost.rules.param.ActivateIntervalTime
+    end
+end
+
+local asked, due = {}, {} -- usages pressed in this frame and in the last
+
+-- Flashes the gauge if there is not enough for the input. Call it on the press. The beta checks a frame's presses in the
+-- next frame's status update and flashes in its late update (updateGlobalCommandCheck 0x2fc280,
+-- lateUpdateGlobalCommandCheck 0x62dec0).
 function boost.input(usage)
-    if not boost.rules or boost.refused >= 0 or boost.decided >= 0 or boost.gauge >= boost.cost(usage) then
-        return
+    asked[#asked + 1] = usage
+end
+
+-- After the motions, once a frame.
+function boost.late()
+    for _, usage in ipairs(due) do
+        if boost.rules and boost.refused < 0 and boost.decided < 0 and boost.gauge < boost.cost(usage) then
+            emit("invalid")
+            boost.refused = boost.rules.param.ErrorInputIntervalTime
+        end
     end
 
-    emit("invalid")
-    boost.refused = boost.rules.param.ErrorInputIntervalTime
+    due, asked = asked, {}
 end
 
 -- Spending time moves the timer forward. boost.add_timer gives time back, and anything beyond the elapsed time
@@ -195,23 +225,24 @@ function boost.add_timer(amount)
     return amount
 end
 
+local function raise_armor(p)
+    if p and STATUS.on_status and HYPER_ARMOR then
+        p.hunter:call(STATUS.on_status, HYPER_ARMOR)
+    end
+end
+
 -- Check boost.available first. `quiet` skips the rumble, for motions that have their own.
 function boost.request(usage, quiet)
     local u = row(usage)
 
     if usage == "BOOST_OFF" or usage == "BOOST_EMPTY" then
-        local was_on = boost.active
-        boost.enabled = false
-
-        if u then
-            boost.gauge = clamp(boost.gauge - boost.cost(usage))
-        end
-
-        if was_on then
+        if boost.active then
             boost.timer, boost.timeout = boost.limit, true
         end
 
+        requested = true
         expire()
+        requested = false
         return true
     end
 
@@ -230,6 +261,7 @@ function boost.request(usage, quiet)
 
         if u.hyper_armor_frames > 0 then
             boost.armor = math.max(u.hyper_armor_frames / 60, boost.armor)
+            raise_armor(core.player) -- useBoost raises it at once, the updates after it keep it on
         end
 
         if u.reset_add_count then
@@ -239,36 +271,53 @@ function boost.request(usage, quiet)
 
     boost.interval = boost.rules.param.ActivateIntervalTime
     boost.decided = boost.rules.param.ErrorInputIntervalTime
-    boost.gauge = clamp(boost.gauge - cost)
+
+    if not boost.mode then -- useGaugeValue, beta 0xdc3e10
+        boost.gauge = clamp(boost.gauge - cost)
+    end
 
     if not boosting then
         emit("on")
 
-        if not quiet and (usage == "BOOST" or usage == "BOOST_TRIGGER" or usage == "GUARD"
-            or usage == "GUARD_BLOCK_BOOST") then
-            core.guard("boost vibration", vibrate)
+        if core.player and not core.player.camp then
+            emit("hint_boosted") -- requestBoost, beta 0xdc3518
         end
     end
 
-    set_condition(ON)
-    expire()
+    -- Boost on in an action rumbles every time, also while Boost is on (updateBoostOnInAction, beta 0x2df8f7). The
+    -- other usages only when Boost comes on (requestBoost, beta 0xdc2ea0).
+    if not quiet and (usage == "BOOST" or (not boosting and (usage == "BOOST_TRIGGER" or usage == "GUARD"
+        or usage == "GUARD_BLOCK_BOOST"))) then
+        core.guard("boost vibration", vibrate)
+    end
+
+    set_condition(ON) -- whatever the timer, the next update checks it (requestBoost, beta 0xdc2ea0)
     return true
 end
 
--- Fixed gains (part breaks, wounds).
+local function seconds_left() -- get_BoostTimerSecond
+    return boost.enabled and math.max(boost.limit - boost.timer, 0) or 0
+end
+
+-- Fixed gains (part breaks, wounds). The gauge is told both changes rounded to 0.001 (beta 0x914590).
 function boost.add(kind)
     local a = boost.rules.add[kind]
     if not a then
         return
     end
 
-    local before = boost.gauge
+    local before, left = boost.gauge, seconds_left()
     boost.gauge = clamp(boost.gauge + a.gauge)
-    local timer = boost.active and boost.add_timer(a.timer) or 0
-    emit("gain", boost.gauge - before, timer)
+
+    if boost.active then
+        boost.add_timer(a.timer)
+    end
+
+    emit("gain", math.floor((boost.gauge - before) * 1000 + 0.5) / 1000,
+        math.floor((seconds_left() - left) * 1000 + 0.5) / 1000)
 end
 
--- Gain for a hit on a monster. `attack` is _FixAttack + _OriginalAttack of that attack.
+-- Gain for a weapon hit on a monster. `attack` is _FixAttack + _OriginalAttack of that attack.
 function boost.on_hit(attack, is_boss, weak_part, weak_scar)
     local rules = boost.rules
     local param, per_attack = rules.param, rules.attack
@@ -288,7 +337,7 @@ function boost.on_hit(attack, is_boss, weak_part, weak_scar)
 end
 
 local HIT = core.api {
-    post = { "app.HunterCharacter", "evHit_AttackPostProcess(app.HitInfo)" },
+    post = { "app.cHunterWeaponHandlingBase", "evHit_AttackPostProcess(app.HitInfo, System.Boolean)" },
     attack_data = { "app.HitInfo", "get_AttackData()" },
     damage_data = { "app.HitInfo", "get_DamageData()" },
     damage_owner = { "app.HitInfo", "get_DamageOwner()" },
@@ -335,6 +384,15 @@ local function scar_owner(p, category, index)
     return apart <= boost.rules.param.OtherPlayerAddGaugeRange and "_NOT_USERCONTROL" or nil
 end
 
+local OPTIONAL = sdk.find_type_definition("System.Nullable`1<System.Boolean>")
+
+-- A hit into another part of a split arena does not count (beta 0xac6c4e).
+local function other_arena(attack)
+    local other = attack:get_field("_IsHitDiffArenaArea")
+    return other ~= nil and OPTIONAL ~= nil and sdk.get_native_field(other, OPTIONAL, "_HasValue") == true
+        and sdk.get_native_field(other, OPTIONAL, "_Value") == true
+end
+
 local SCAR = { [0] = "NORMAL", "TEAR", "RAW", "OLD", "HEAL" } -- cScarParts.STATE
 
 local RESET = core.api {
@@ -344,7 +402,34 @@ local RESET = core.api {
 
 local START = core.api {
     player = { "app.cMasterPlayerControllerEntity", "entityStart()" },
+    title = { "app.GUIManager", "resetTitleApp()" },
 }
+
+local EVENT = core.api {
+    bind = { "app.CharacterTimelineEventActorPlayer", "motionBindStart()" },
+    character = { "app.CharacterTimelineEventActorPlayer", "get_CmpCharacter()" },
+    playing = { "app.DemoMediator", "checkEventPlaying(app.TimelineEventDefine.ID, System.Boolean)" },
+}
+
+-- Boost stays on in these. The beta has a fourth, evc2004, which the base game does not have.
+local KEPT_IN = { core.enum("app.TimelineEventDefine.ID", "evc2001"),
+    core.enum("app.TimelineEventDefine.ID", "evc2002"), core.enum("app.TimelineEventDefine.ID", "evc2003") }
+
+-- A cutscene with the hunter in it ends Boost (CharacterTimelineEventActorPlayer.motionBindStart, beta 0xdb601d1).
+local function event_started(actor)
+    local p, events = core.player, sdk.get_managed_singleton("app.DemoMediator")
+    if not p or not events or not boost.active or not core.same(actor:call(EVENT.character), p.hunter) then
+        return
+    end
+
+    for _, id in ipairs(KEPT_IN) do
+        if events:call(EVENT.playing, id, true) == true then
+            return
+        end
+    end
+
+    boost.request("BOOST_OFF")
+end
 
 -- Hooks everything that fills the gauge: hits and wounds. `usable(p)` tells if the local hunter has Boost.
 function boost.install(usable)
@@ -356,14 +441,16 @@ function boost.install(usable)
     if HIT.post and HIT.attack_data and HIT.damage_owner and HIT.em then
         local enemy_type = sdk.typeof("app.EnemyCharacter")
 
-        sdk.hook(sdk.find_type_definition("app.HunterCharacter"):get_method(HIT.post), function(args)
+        -- Only the blade and the weapon's shells come through here. Tackles, kicks and the slinger give no gauge, they go
+        -- to the hunter's own handler (beta 0xac7017, 0xac7a80).
+        sdk.hook(sdk.find_type_definition("app.cHunterWeaponHandlingBase"):get_method(HIT.post), function(args)
             local p = hunter()
             if not p then
                 return
             end
 
             core.guard("hit gauge", function()
-                if sdk.to_managed_object(args[2]):get_address() ~= p.hunter:get_address() then
+                if not core.same(sdk.to_managed_object(args[2]), p.handling) then
                     return
                 end
 
@@ -372,7 +459,7 @@ function boost.install(usable)
                 local enemy = owner and owner:call(HIT.component, enemy_type)
                 local holder = enemy and enemy:get_field("_Context")
                 local em = holder and holder:call(HIT.em)
-                if not attack or not em then
+                if not attack or not attack:get_type_definition():is_a("app.cAttackParamPl") or not em then
                     return
                 end
 
@@ -384,11 +471,13 @@ function boost.install(usable)
                 end
 
                 local damage = info:call(HIT.damage_data)
-                local monster = damage and damage:get_type_definition():is_a("app.cDamageParamEm")
+                if not damage or not damage:get_type_definition():is_a("app.cDamageParamEm")
+                    or other_arena(attack) then
+                    return
+                end
 
                 boost.on_hit(attack:get_field("_FixAttack") + attack:get_field("_OriginalAttack"), boss,
-                    monster and damage:get_field("IsHitWeakPoint_Parts") == true,
-                    monster and damage:get_field("IsHitWeakPoint_Scar") == true)
+                    damage:get_field("IsHitWeakPoint_Parts") == true, damage:get_field("IsHitWeakPoint_Scar") == true)
             end)
         end)
     end
@@ -400,10 +489,9 @@ function boost.install(usable)
         sdk.hook(sdk.find_type_definition("app.cEmModuleScar.cScarParts"):get_method(HIT.scar_change),
             function(args)
                 local p = hunter()
-                before = p and sdk.to_managed_object(args[2]):call(HIT.scar_state) or nil
-                if before == (sdk.to_int64(args[3]) & 0xFFFFFFFF) then
-                    before = nil
-                end
+                before = p and core.guard("wound state", function()
+                    return sdk.to_managed_object(args[2]):call(HIT.scar_state)
+                end)
 
                 suffix = ""
 
@@ -445,16 +533,60 @@ function boost.install(usable)
     -- new hunter status, e.g. after loading a save from the title screen
     if START.player then
         sdk.hook(sdk.find_type_definition("app.cMasterPlayerControllerEntity"):get_method(START.player), function()
-            boost.setup(boost.rules)
+            core.guard("boost setup", boost.setup, boost.rules)
         end)
+    end
+
+    if START.title then
+        sdk.hook(sdk.find_type_definition("app.GUIManager"):get_method(START.title), function()
+            boost.training = nil
+        end)
+    end
+
+    if EVENT.bind and EVENT.character and EVENT.playing then
+        local actor
+
+        sdk.hook(sdk.find_type_definition("app.CharacterTimelineEventActorPlayer"):get_method(EVENT.bind),
+            function(args)
+                actor = sdk.to_managed_object(args[2])
+            end, function(retval)
+
+                core.guard("event start", event_started, actor)
+                return retval
+            end)
     end
 end
 
+-- updateHealth (beta 0x14293f0) and Update (beta 0x2fb181): both settings keep the gauge full, "full" the timer too.
+local function train(p)
+    -- Normal outside the area (beta 0x1429464); the menu's choice applies again on the next visit (0x877f3f3)
+    local mode = p.training and boost.training or nil
+
+    if boost.mode and not mode then
+        boost.request("BOOST_OFF")
+    end
+
+    boost.mode = mode
+
+    if mode then
+        boost.gauge = level().max
+    end
+
+    if mode == "full" and boost.active then
+        boost.timer, boost.timeout = 0, boost.limit <= 0
+    end
+
+    return mode == "full"
+end
+
+-- The beta counts in the hunter's own seconds (updateBoostAbillity, beta 0x30ff42).
 function boost.update(dt, p)
     local rules = boost.rules
     if not rules or p.paused then
         return
     end
+
+    dt = p.seconds or dt
 
     local param = rules.param
     boost.halted = p.halt
@@ -463,23 +595,29 @@ function boost.update(dt, p)
         boost.request("BOOST_EMPTY")
     end
 
+    local rest = train(p) or p.rest
+
     if boost.condition == OFF then
-        if not p.rest then
-            local rate = p.combat and param.GaugeAutoIncreaseCombatValue or param.GaugeAutoIncreaseValue
+        if not rest then
+            local fighting = p.combat and not p.stealth -- beta 0x142a184
+            local rate = fighting and param.GaugeAutoIncreaseCombatValue or param.GaugeAutoIncreaseValue
 
             if p.angry then
                 rate = rate * param.GaugeAutoIncreaseAngryRate
+            end
 
-                if not boost.angry then
-                    boost.angry = true
-                    boost.gauge = clamp(boost.gauge + param.GaugeIncreaseAngryTriggerValue)
-                end
+            -- given once per enraged boss, cleared here only and by the hunter's flag alone (beta 0x2fb377, 0x2fb4f6)
+            if not boost.angry and p.angry then
+                boost.angry = true
+                boost.gauge = clamp(boost.gauge + param.GaugeIncreaseAngryTriggerValue)
+            elseif boost.angry and not p.angry_boss then
+                boost.angry = false
             end
 
             boost.gauge = clamp(boost.gauge + rate * level().auto_rate * dt)
         end
     else
-        if not p.rest then
+        if not rest then
             consume_timer(dt * boost.motion_rate)
         end
 
@@ -488,9 +626,7 @@ function boost.update(dt, p)
         if boost.active and boost.armor >= 0 then
             boost.armor = boost.armor - dt
 
-            if STATUS.on_status and HYPER_ARMOR then
-                p.hunter:call(STATUS.on_status, HYPER_ARMOR)
-            end
+            raise_armor(p)
         end
 
         if boost.condition == ON_EMPTY and not kept() then
@@ -498,9 +634,13 @@ function boost.update(dt, p)
         end
     end
 
-    if not p.angry then
-        boost.angry = false
+    local stocks = boost.gauge // level().need
+
+    if (boost.stocks == 0 or boost.stocks == 1) and stocks >= 2 and not p.camp then
+        emit("hint_stocks") -- Update, beta 0x2fb610
     end
+
+    boost.stocks = stocks
 
     if boost.interval >= 0 then
         boost.interval = boost.interval - dt

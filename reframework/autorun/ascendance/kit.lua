@@ -573,10 +573,14 @@ function kit.updated(stage)
     core.guard("bracer motion", bracer.switched)
 end
 
--- Boost on with the chord. If Boost is already on, this spends gauge to extend it. The effect restarts either way.
+-- Boost on with the chord. If Boost is already on, this spends gauge to extend it. The effect restarts either way. The
+-- gestures and the Boost on in an action turn it on in the hunter's update (cBoostOnOffSubBase.doUpdate beta 0xe57bfd,
+-- updateBoostOnInAction 0x2df88e).
 function kit.switch_on(quiet)
-    boost.request("BOOST", quiet)
-    bracer.reignite()
+    kit.in_update(function()
+        boost.request("BOOST", quiet)
+        bracer.reignite()
+    end)
 end
 
 function kit.aiming(p) -- Focus Mode
