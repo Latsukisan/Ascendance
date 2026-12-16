@@ -138,6 +138,7 @@ local API = core.api {
 
 local FRONT = core.enum("ace.AceUtil.DIR4_FBLR", "F")
 local ARMOR_RATE = 0.3                      -- _HyperArmor_DamageRedureRate_Sp
+local SUB_ACTION_WAIT = 0.166 -- seconds, HunterCharacter.changeActionRequest (beta 0x6179e2, base 0x86609c4)
 local DRAW_PRESS = core.enum("app.PlayerCommand.TYPE", "WEAPON_ON")
 local MOVING_DRAW_PRESS = core.enum("app.PlayerCommand.TYPE", "WEAPON_MOVE_ON")
 local CIRCLE = core.enum("app.PlayerCommand.TYPE", "ATTACK_01")
@@ -150,6 +151,9 @@ local DASH_SHEATHES = {
 
 local DASH_SHEATHE = 3 -- the judge's results from here on are the dash sheathes (cWpOffJudge.RESULT DASH_NEUTRAL)
 local SHEATHE_REQUEST = core.enum("app.WeaponDef.CONTINUE_FLAG", "REQUEST_WP_OFF")
+local AIM_BASE = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "WP_AIM_BASE_ACTION")
+local AIM_SUB = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "WP_AIM_SUB_ACTION")
+local BLEND_SUB_0 = core.enum("app.HunterDef.MOT_WORLD_BLEND_LAYER", "SUB_0")
 local LAYER_SUB = core.enum("app.AppActionDef.LAYER", "SUB")
 local ACTION_ID = sdk.find_type_definition("ace.ACTION_ID")
 local LAG_TIME = 0x30 -- cLaggedKey.LagParam._LagTime
@@ -235,6 +239,46 @@ for _, name in ipairs({ "AIM_ATTACK_00_SP_B", "AIM_ATTACK_01_SP_B", "KEEP_ATTACK
     BELOW_SLINGER[#BELOW_SLINGER + 1] = core.enum("app.PlayerCommand.TYPE", name)
 end
 
+-- { index = true, ... } of the common sub actions with these names
+local function sub_actions(...)
+    local out = {}
+
+    for _, name in ipairs({ ... }) do
+        local index = core.enum("app.PlayerCommonSubAction.ID", name)
+        if index then
+            out[index] = true
+        end
+    end
+
+    return out
+end
+
+-- Sub actions whose command table has the sheathed Boost rows (beta CommonSub 0x41d080, compiled code): on foot
+-- table_d7afa8b3, with Boost on and off, on the Seikret table_1d797c28, with Boost on only.
+local FOOT_ROWS = sub_actions("RootStand", "RootAir", "ITEM_PICK", "MINING_PICK", "GASAGOSO_PICK", "GASAGOSO_ALOE_L",
+    "GASAGOSO_PICKEL", "GASAGOSO_QUEEN", "GASAGOSO_RELIC", "GASAGOSO_RAFFLESIA", "GASAGOSO_OIL", "GASAGOSO_CORDYCEPS",
+    "KNIFE_CUT", "USE_DRINK_ITEM", "NO_USE_DRINK_ITEM", "USE_TABLET_ITEM", "NO_USE_TABLET_ITEM", "EatMeat",
+    "USE_POWDER_ITEM", "USE_THROW_ITEM", "CLOSE_NOTEBOOK", "MAYDAY", "END_ITEM_FISHING_ROD", "DAMAGE_STUN_END")
+
+local RIDE_ROWS = sub_actions("RootPorterRide", "ROOT_PORTER_RIDE_SPLINT", "ROOT_PORTER_RIDE_STEP", "PORTER_RIDE_START",
+    "PORTER_RIDE_AVOID_SIDE", "PORTER_RIDE_CLOSE_NOTEBOOK", "PORTER_RIDE_USE_THROW_ITEM",
+    "PORTER_RIDE_WEAPON_CHANGE", "PORTER_RIDE_ITEM_REPLENISH_END", "PORTER_RIDE_ITEM_PICK",
+    "PORTER_RIDE_POP_ACTIVATE", "PORTER_RIDE_MINING_PICK_UP", "PORTER_RIDE_BONE_PICK_UP",
+    "PORTER_RIDE_USE_ITEM_TOISHI", "PORTER_RIDE_SOUGANKYOU_END", "QUEST_CLEAR_GESTURE", "GESTURE")
+
+-- The root sub actions among them. A gesture goes on when the hunter changes from one to another of its own.
+local ROOTS = {
+    foot = sub_actions("RootStand", "RootAir"),
+    ride = sub_actions("RootPorterRide", "ROOT_PORTER_RIDE_SPLINT", "ROOT_PORTER_RIDE_STEP"),
+}
+
+-- Base actions that do not end the sub action when they start (HunterCharacter.doBaseActionEnter, beta 0x85de8d).
+local GOES_ON = {}
+
+for _, name in ipairs({ "REDUCE_1", "REDUCE_2", "REDUCE_3", "REDUCE_DAMAGE", "NONE" }) do
+    GOES_ON[core.enum("app.HunterDef.SUB_MOTION_INFLUENCE", name) or -1] = true
+end
+
 -- The cancel index of those rows. On foot the beta's is 48 with the group All_IgnoreBaseMove: the base game has no 48,
 -- so its last, unused one stands in. On the Seikret none is set, which reads as index 0 (IDLE) without a group.
 -- `draw`: the beta's HunterCommonCancel.CancelIndex_WpOn (static 0x15f3ac38), which the base game lacks.
@@ -285,6 +329,17 @@ end
 local function base_action(p)
     local action = p.hunter:call(core.API.base_controller):call(core.API.action_object)
     return action and action:get_type_definition():is_a("app.cHunterBaseActionBase") and action or nil
+end
+
+-- Sub actions by category * 1000 + index. The beta starts a drawn Boost gesture from the empty ones and from aiming.
+local SUB_EMPTY = { [0] = true, [1] = true, [1000] = true, [1001] = true } -- [1]: the one of the sheathes
+local SUB_AIM = { [1009] = true, [1010] = true, [1011] = true } -- cAimStart, cAimRoot, cAimEnd
+
+-- The hunter's current sub action, nil for an empty one.
+local function sub_action(p)
+    local category, index = core.live_action(p.hunter, true)
+    local key = category and category * 1000 + index
+    return key and key >= 0 and not SUB_EMPTY[key] and key or nil
 end
 
 -- The catalog's app.user_data.PlayerGlobalParam, and the catalog.
@@ -550,6 +605,13 @@ function kit.in_handling(fn)
     queue("handling", fn)
 end
 
+-- A Boost gesture starts, by its sub action's doEnter (beta 0x5cb66a9).
+local function gesture_started(on)
+    kit.in_update(function()
+        boost.gesture_started(on)
+    end)
+end
+
 local function run(stage)
     local list = queued[stage]
     queued[stage] = {}
@@ -592,6 +654,11 @@ end
 local NO_GROUP = 0xFFFFFFFF
 local SUB_MOTION = core.enum("app.HunterDef.MINI_COMPONENT_AFTER_ACTION", "SUB_MOTION")
 
+-- same mapping as mcSubMotionWatcher.convertMotionLayerIndex
+local function layer_index(sub, add)
+    return sub + (add and 8 or 3)
+end
+
 function kit.sub_parts(p)
     if not (API.hunter_motion and API.customizer) then
         return nil
@@ -606,7 +673,7 @@ function kit.sub_parts(p)
 end
 
 function kit.sub_layer(p, sub, add)
-    return p.motion:call(core.API.layer, sub + (add and 8 or 3)) -- same mapping as mcSubMotionWatcher.convertMotionLayerIndex
+    return p.motion:call(core.API.layer, layer_index(sub, add))
 end
 
 -- An ace.MOTION_SET_DETAIL from a motion's connect data; without it the game cuts straight to the motion. Layout: four
@@ -653,7 +720,7 @@ end
 
 -- o: add (additive), moving (blend rate while moving), speed (how fast it gets there), forced (full blend from the
 -- first frame), connect (connect data), start (start frame), observe (the game ends it when the base action
--- changes)
+-- changes), special (blend rate while an idle variety motion plays)
 function kit.sub_motion(p, sub, bank, motion, o)
     if not (core.API.layer and API.blend_mode and API.blend_rate and API.set_motion and API.watch_layers
         and API.watch_begin and API.watch_start and API.custom_start and API.activate and API.rates_new
@@ -675,21 +742,43 @@ function kit.sub_motion(p, sub, bank, motion, o)
         linked:write_dword(0x20, id) -- its only element
         local info = sdk.create_instance("app.mcSubMotionWatcher.cRegisterInfo"):add_ref()
 
-        for field, value in pairs({ _MotionGroupSetID = NO_GROUP, _LinkMotionSetIDList = linked, _BaseBlendRate = 1.0,
-            _FadeOutFrame = c.fade_out or 0, _FadeInFrame = c.fade_in or 0, _ToEmptyFrame = c.to_empty or 10,
-            _OverwriteDir = -1 }) do
+        for field, value in pairs({
+            _MotionGroupSetID = NO_GROUP,
+            _LinkMotionSetIDList = linked,
+            _BaseBlendRate = 1.0,
+            _FadeOutFrame = c.fade_out or 0,
+            _FadeInFrame = c.fade_in or 0,
+            _ToEmptyFrame = c.to_empty or 10,
+            _OverwriteDir = -1,
+        }) do
+
             info:set_field(field, value)
         end
 
-        local rates = sdk.create_instance("app.HUNTER_MOVING_BLEND_RATE"):add_ref()
-        rates:call(API.rates_new, o.moving)
+        local blend_rates = sdk.create_instance("app.HUNTER_MOVING_BLEND_RATE"):add_ref()
+        blend_rates:call(API.rates_new, o.moving)
         local custom = sdk.create_instance("app.cHunterSubMotionWatcherCustomizer.cRegisterInfo"):add_ref()
 
-        for field, value in pairs({ BlendRate = 1.0, BlendRateMoveSpeed = o.speed, MovingBlendRate = rates,
-            NormalMotionGroupSetID = NO_GROUP, ObserveActionChange = o.observe == true, BlendZeroStartWhenMotionEmpty = true,
-            UseForcedStartBlendRate = o.forced == true, OverwriteForcedStartBlendRate = 1.0, MotEndNotToEmpty = false,
-            OverwriteDir = -1, BlendMode = mode }) do
+        for field, value in pairs({
+            BlendRate = 1.0,
+            BlendRateMoveSpeed = o.speed,
+            MovingBlendRate = blend_rates,
+            NormalMotionGroupSetID = NO_GROUP,
+            ObserveActionChange = o.observe == true,
+            BlendZeroStartWhenMotionEmpty = true,
+            UseForcedStartBlendRate = o.forced == true,
+            OverwriteForcedStartBlendRate = 1.0,
+            MotEndNotToEmpty = false,
+            OverwriteDir = -1,
+            BlendMode = mode,
+        }) do
+
             custom:set_field(field, value)
+        end
+
+        if o.special then -- SpecialIdleBlendRate, a Nullable
+            custom:write_byte(0x30, 1)
+            custom:write_float(0x34, o.special)
         end
 
         return info, custom
@@ -706,9 +795,9 @@ function kit.sub_motion(p, sub, bank, motion, o)
         watcher:call(API.watch_begin, sub, mode)
 
         if c.frames and API.set_motion_ex and DETAIL then
-            supporter:call(API.set_motion_ex, id, kit.motion_detail(c, o.start), sub + (o.add and 8 or 3))
+            supporter:call(API.set_motion_ex, id, kit.motion_detail(c, o.start), layer_index(sub, o.add))
         else
-            supporter:call(API.set_motion, id, sub + (o.add and 8 or 3))
+            supporter:call(API.set_motion, id, layer_index(sub, o.add))
         end
 
         p.hunter:call(API.activate, SUB_MOTION)
@@ -730,8 +819,15 @@ function kit.sub_ensure(p, sub, bank, motion, add)
     local _, supporter = kit.sub_parts(p)
     local layer = supporter and kit.sub_layer(p, sub, add)
     if layer and not (layer:call(core.API.layer_bank) == bank and layer:call(core.API.layer_motion) == motion) then
-        supporter:call(API.set_motion, bank << 12 | motion, sub + (add and 8 or 3))
+        supporter:call(API.set_motion, bank << 12 | motion, layer_index(sub, add))
     end
+end
+
+-- The sub layer plays this motion and has reached its end.
+function kit.sub_over(p, sub, bank, motion)
+    local layer = kit.sub_layer(p, sub)
+    return layer and layer:call(core.API.layer_bank) == bank and layer:call(core.API.layer_motion) == motion
+        and p.hunter:call(API.hunter_motion):call(API.sub_over, sub) == true
 end
 
 -- Ends a sub layer's motion early with a 10 frame blend to empty, if it is still that motion.
@@ -797,6 +893,33 @@ local function toggle_pressed()
 
     local since = os.clock() - (toggle_from or os.clock())
     return since == 0 or since < (kit.boost_lag or 0)
+end
+
+-- The world blend of the gestures' upper body layer, made once per weapon from its table { fade, joints }.
+local JOINTS = "System.Collections.Generic.List`1<app.cMotionWorldBlendFilterParam.JointParamInfo>"
+local blends = {}
+
+local function world_blend(values)
+    if not blends[values] then
+        local list = sdk.create_instance(JOINTS):add_ref()
+        list:call(API.joint_list_new)
+
+        for _, joint in ipairs(values.joints) do
+            local hash = sdk.create_instance("ace.cJointHash"):add_ref()
+            hash:set_field("_Hash", joint[1])
+            local info = sdk.create_instance("app.cMotionWorldBlendFilterParam.JointParamInfo"):add_ref()
+            info:set_field("_JointHash", hash)
+            info:set_field("_BlendRate", joint[2])
+            list:call(API.joint_list_add, info)
+        end
+
+        local param = sdk.create_instance("app.cMotionWorldBlendFilterParam"):add_ref()
+        param:set_field("_JointData", list)
+        param:set_field("_FadeOutSpeed", values.fade)
+        blends[values] = param
+    end
+
+    return blends[values]
 end
 
 -- Commands whose presses the script keeps for a window: the button, the second button of a pair, the held one. `as` is
@@ -869,12 +992,6 @@ local masked = { frame = nil, timer = nil, from = nil, on = false, toggle = fals
 
 local STANCES = { "cIdle", "cMove", "cMoveStop", "cMoveTurn", "cAimIdle", "cAimWalk", "cAimWalkStop" }
 local SHEATHES = { "cWpOff", "cWpMoveOff", "cWpDodgeOff" }
-local GESTURE_SOUND = { boost_on = 2210627607, boost_failed = 1025126091 } -- trigger ids from the motions' sound tracks
-local GESTURE_FADE = 80 -- a moving hunter drops the gesture from this frame (_OverwriteMovingBlendRate_3)
-
--- Sheathed common actions: idle, walk, run, dash, stops and turns.
--- ponytail: the beta has these rows on the sub action cNothing, for any base action.
-local SHEATHED_PLAIN = { [1] = true }
 
 -- Actions whose sheathe row takes the Boost Action chord (cWpOffJudge.executePrepareAction, beta 0xfb21b0) without a row
 -- that starts one: the chord hides the commands below it and waits for the next action.
@@ -972,11 +1089,150 @@ function kit.new(wp, data, spec)
         return host and (host.name == "boost_on" or host.name == "boost_failed") and host or nil
     end
 
+    -- The beta's rules for a drawn Boost gesture on the current action (data.gesture_rules), nil where none starts. A
+    -- hosted move has those of the beta's action.
+    local function gesture_rule(p)
+        if wp.host and not standing_gesture() then
+            return spec.hosted(p) and data.gesture_rules[wp.host.move.beta] or nil
+        end
+
+        return data.gesture_rules[p.category * 1000 + p.index]
+    end
+
+    -- True if a gesture can start over the current action. The gestures are sub actions, and the game refuses those
+    -- right after the start of an action that resets them.
+    local function gesture_allowed(p)
+        local rule = gesture_rule(p)
+        if not rule or not rule.starts then
+            return false
+        elseif rule.keeps then
+            return true
+        end
+
+        local action = base_action(p)
+        local age = action and action:get_field("_RawTotalElapsedSecond")
+        return type(age) ~= "number" or age > SUB_ACTION_WAIT
+    end
+
     -- True from the frame after a drawn gesture started, when the beta's gesture action has raised its flags. `name`:
     -- only for that gesture.
     function parts.gesturing(name)
         local g = wp.gesture or standing_gesture()
         return g ~= nil and (g.born or 0) < kit.frame and (name == nil or g.name == name)
+    end
+
+    -- Boost as the beta's command table sees it: also on while the on gesture plays (cWpIsBoost, beta 0x1028e50).
+    -- Everything else reads boost.active.
+    function parts.boost_row()
+        return boost.active or parts.gesturing("boost_on")
+    end
+
+    -- Boost still turns on if the on gesture is cut short before its trigger frame.
+    function parts.turn_on(g)
+        if g.name == "boost_on" and not g.requested then
+            g.requested = true
+            kit.switch_on(true)
+        end
+    end
+
+    -- An action starts, see kit.action_changed. It ends the gesture unless the beta's goes on over it, and starts with
+    -- Boost on (doBaseActionEnter, beta 0x85ea82). `went_on`: the last action the gesture went on over.
+    function parts.action_started(key)
+        local p = core.player
+        local g = wp.gesture or standing_gesture()
+        local rule = key and data.gesture_rules[key]
+
+        if not p or not g then
+            return
+        elseif rule and rule.keeps and (wp.host == nil or wp.host == g or wp.host == g.host) then
+            g.went_on = key
+            return
+        end
+
+        local refused = g.born == kit.frame
+
+        if not refused then
+            parts.turn_on(g)
+        else
+            -- the game refuses a sub action in the frame a new action is requested (changeActionRequest, beta 0x61797c)
+            wp.refused = g.name == "boost_on" and not g.requested
+        end
+
+        if not wp.gesture then
+            wp.host = nil
+            return
+        end
+
+        parts.gesture_off(p, g)
+
+        if refused then
+            for sub = 0, 1 do -- none of it may show
+                kit.sub_layer(p, sub):call(API.blend_rate, 0.0)
+            end
+        end
+    end
+
+    -- The beta's gestures are sub actions and replace the one that runs. The mod's are not, so the running one is put
+    -- back to the empty one.
+    local function clear_sub(p)
+        local action = sub_action(p) and base_action(p)
+        if action then
+            core.reset_sub(p.hunter, action)
+        end
+    end
+
+    -- At its end the beta's gesture asks for the action's own sub action (cRequestRootSubActionWp, beta 0x10825a0). Over
+    -- an action it went on over, that is not always the one under it.
+    local function back_to_root(p)
+        local action = base_action(p)
+        local root = action and action:get_field("_RootSubActionId")
+        local id = root and root:get_field("_HasValue") == true and root:get_field("_Value")
+        local category, index = core.live_action(p.hunter, true)
+
+        if id and id:get_field("_Index") >= 0
+            and (category ~= id:get_field("_Category") or index ~= id:get_field("_Index")) then
+            core.reset_sub(p.hunter, action, true)
+        end
+    end
+
+    -- What the beta's gesture action raises every frame, standing or not. Returns true if another sub action has taken
+    -- over, the Seikret whistle for example.
+    local function hold_gesture(p, g, aim)
+        if aim and API.command_flag and AIM_BASE and AIM_SUB then
+            if g.name ~= "boost_failed" then
+                p.hunter:call(API.command_flag, AIM_SUB) -- takes the aiming stance (beta 0xe57c15)
+            end
+
+            -- holds back the base game's cAimStart, which a standing gesture does not stop by its phase
+            if g == wp.host and (p.bank ~= data.bank
+                or kit.phase_now(data.motions[p.motion_id], p.frame) ~= "PHASE_1") then
+                p.hunter:call(API.command_flag, AIM_BASE)
+            end
+        end
+
+        local sub = (g.born or 0) < kit.frame and sub_action(p)
+        return sub and not (g == wp.host and SUB_AIM[sub])
+    end
+
+    -- Keeps the torso out of the legs' sway, like the base game's own gestures. The game reads it once a frame.
+    local function adjust_body(p)
+        local global = global_param()
+        local adjust = global and global:get_field("_UpperBodyAdjust")
+        local values = adjust and adjust:get_type_definition():is_a("app.user_data.UpperBodyAdjust")
+            and adjust:get_field("_Data")
+        if values and values:get_type_definition():is_a("app.user_data.UpperBodyAdjust.cData") and API.body_adjust then
+            p.hunter:call(API.body_adjust, values:get_field("_Gesture"))
+        end
+    end
+
+    -- The posture of the upper body while moving (beta 0xe57b1a, 0xe57b8b). The game reads both once a frame.
+    local function posture(p)
+        adjust_body(p)
+
+        local filter = p.hunter:get_field("_MiniComponents"):get_field("_MotFilterWorldBlend")
+        if filter and API.world_blend and API.joint_list_new and API.joint_list_add and BLEND_SUB_0 then
+            filter:call(API.world_blend, BLEND_SUB_0, world_blend(data.gesture_blend))
+        end
     end
 
     -- True while the beta's cancel index of `flag` is open. `_All` and `_All_IgnoreMove` of the motion open all of them
@@ -1391,16 +1647,26 @@ function kit.new(wp, data, spec)
         wp.pair_held = pair and (wp.pair_held or 0) + (p.seconds or 0) or nil -- seconds
     end
 
-    -- When Boost runs out in a plain stance or in a _BoostOff window with the weapon drawn, the hunter plays the Boost
-    -- off gesture (cBoostOffActionSet, beta 0x1059ca0). It is a sub action, so it interrupts nothing. The beta skips it
-    -- in Focus Mode.
+    -- The Boost off gesture when Boost runs out (cBoostOffActionSet, beta 0x1059ca0). In Focus Mode the beta only
+    -- allows it over guards, whose table has cGuardStart there instead (Wp00Sub 0xb0917c), and that plays nothing
+    -- without Boost.
     function parts.boost_over(p)
-        if wp.boosted and not boost.active and not p.halt and not wp.host and not wp.gesture and p.drawn
-            and not kit.aiming(p) and parts.on_action(p, "cIdle", "cIdleTurn", "cMove", "cMoveStop", "cMoveTurn") then
-            parts.gesture(p, "boost_off")
-        elseif wp.boosted and not boost.active and not p.halt and not wp.sheathed and not p.drawn
-            and p.category == 0 and SHEATHED_PLAIN[p.index] then
-            parts.sheathed(p, "boost_off")
+        local _, cancel = spec.tracks(p)
+        local sub = sub_action(p)
+
+        -- no command table runs in a cutscene, which can end Boost (updateCore, beta 0x543bd6b)
+        local over = wp.boosted and not boost.active and not p.event
+
+        if over and not standing_gesture() and not wp.gesture and p.drawn and not kit.aiming(p)
+            and (not sub or SUB_AIM[sub]) and gesture_allowed(p)
+            and (parts.on_action(p, "cIdle", "cIdleTurn", "cMove", "cMoveStop", "cMoveTurn")
+                or parts.open(p, cancel, "BoostOff"))
+            and parts.gesture(p, "boost_off") then
+            gesture_started(false)
+            kit.boost_commands_off()
+        elseif over and not p.drawn and parts.sheathed_row(p) == "foot"
+            and parts.sheathed_window(p) then -- nothing plays on the Seikret
+            parts.sheathed(p, "boost_off", "foot")
         end
 
         wp.boosted = boost.active
@@ -1446,74 +1712,165 @@ function kit.new(wp, data, spec)
         wp.heard, wp.heard_at = sounds, math.max(p.frame, from)
     end
 
-    -- Boost gestures with the weapon sheathed: masked copies of the motion for the left arm, head and right arm plus an
-    -- additive one for body and legs, each on its own sub layer. It fades out while moving (_OverwriteMovingBlendRate).
-    function parts.sheathed(p, name, requested)
-        local set = data.sheathed and data.sheathed[name]
-        if not set then
+    -- Category * 1000 + index of the root sub action of the current base action, or nil.
+    local function root_sub(action)
+        local root = action and action:get_field("_RootSubActionId")
+        local id = root and root:get_field("_HasValue") == true and root:get_field("_Value")
+        return id and id:get_field("_Category") * 1000 + id:get_field("_Index") or nil
+    end
+
+    -- The Boost rows the running sub action has with the weapon sheathed: "foot", "ride" or nil.
+    function parts.sheathed_row(p)
+        local category, index = core.live_action(p.hunter, true)
+        if category ~= 0 then
+            return nil
+        end
+
+        if FOOT_ROWS[index] then
+            return "foot"
+        end
+
+        return RIDE_ROWS[index] and ROOTS.ride[root_sub(base_action(p))] and "ride" or nil
+    end
+
+    -- Two results: whether the window of those rows is open, and its pre-cancel window, which keeps a press.
+    function parts.sheathed_window(p)
+        local row = API.cancel_open and API.cancel_pre and parts.sheathed_row(p)
+        if not row then
+            return false, false
+        end
+
+        local index = cancel_index(row)
+        local open = p.hunter:call(API.cancel_open, index, false) == true
+
+        -- the beta's own flag for it on dodges, unless an item is in use
+        if not open and row == "foot" then
+            local _, sub = core.live_action(p.hunter, true)
+            open = ROOTS.foot[sub] == true
+                and kit.in_window(data.sheathed.windows[p.bank], p.motion_id, p.frame)
+        end
+
+        return open, p.hunter:call(API.cancel_pre, index) == true
+    end
+
+    -- Boost gestures with the weapon sheathed: one masked motion per sub layer. The beta's gesture is a sub action,
+    -- which ends the running one and which the game can refuse. `row`: see sheathed_row.
+    function parts.sheathed(p, name, row)
+        local action, set = base_action(p), data.sheathed[name]
+        if not action or not core.reset_sub(p.hunter, action, true) then
             return false
         end
 
-        for i, part in ipairs(set.layers) do
-            local ok = kit.sub_motion(p, i - 1, data.sheathed.bank, part.motion,
-                { add = part.add, moving = 1.0, speed = 1.0, forced = true, connect = part.connect })
-            if not ok and i == 1 then
-                return false
-            end
+        if wp.sheathed then
+            parts.turn_on(wp.sheathed)
         end
 
-        wp.sheathed = { name = name, set = set, bank = data.sheathed.bank, frame = 0, time = 0, rate = 1.0, ticks = 0,
-            requested = requested, sounded = set.sound == nil }
+        for i, part in ipairs(set.layers) do
+            kit.sub_motion(p, i - 1, data.sheathed.bank, part.motion, { add = part.add, moving = 1.0, speed = set.speed,
+                special = part.special, forced = true, connect = part.connect })
+        end
+
+        wp.sheathed = {
+            name = name,
+            set = set,
+            bank = data.sheathed.bank,
+            row = row,
+            sub = root_sub(action),
+            actions = kit.actions,
+            ticks = 0,
+            sounded = set.sound == nil,
+        }
+
+        adjust_body(p)
         return true
     end
 
-    function parts.update_sheathed(p, dt)
+    local function end_sheathed(p, s)
+        wp.sheathed = nil
+
+        for i, part in ipairs(s.set.layers) do
+            kit.sub_end(p, i - 1, s.bank, part.motion, part.add)
+        end
+
+        parts.turn_on(s)
+    end
+
+    function parts.update_sheathed(p)
         local s = wp.sheathed
         if not s then
             return
         end
 
-        local set = s.set
-        s.time, s.ticks = s.time + dt, s.ticks + 1
-        s.frame = math.min(s.frame + dt * 60, set.frames)
-        if s.name == "boost_on" and not s.requested and set.trigger and s.frame >= set.trigger then
-            s.requested = true -- _ActionTrg1 turns Boost on
+        local supporter = p.hunter:call(API.hunter_motion)
+        s.ticks = s.ticks + 1
 
-            if boost.available("BOOST") then
-                kit.switch_on(true)
-            end
-        end
-
-        if not s.sounded and s.frame >= set.sound[1] then
-            s.sounded = true -- from the motion's sound track
-            sound.trigger(p.hunter, set.sound[2])
+        -- The trigger flag of the head's motion, on for the one frame the beta's action reads it in (0x60aca0a). It
+        -- turns Boost on whatever the cooldown the gesture started.
+        if supporter:call(API.sub_seq):call(API.trigger_1) == true then
+            parts.turn_on(s)
         end
 
         if s.ticks == 3 then
-            for i, part in ipairs(set.layers) do
+            for i, part in ipairs(s.set.layers) do
                 kit.sub_ensure(p, i - 1, s.bank, part.motion, part.add)
             end
         end
 
-        if set.fade and s.frame > set.fade[1] and core.stick(p) then
-            s.rate = math.min(s.rate, math.max(0, (set.fade[2] - s.frame) / (set.fade[2] - set.fade[1])))
+        adjust_body(p)
+
+        if s.ticks > 3 and s.over then
+            end_sheathed(p, s)
+        end
+    end
+
+    -- From the weapon's update, right after the actions: another sub action ends the gesture, and a new base action
+    -- unless its data lets the sub action go on.
+    function parts.cut_sheathed(p)
+        local s = wp.sheathed
+        if not s then
+            return
         end
 
-        if p.drawn or s.rate <= 0 or s.frame >= set.frames - 1 or not (p.category == 0 and SHEATHED_PLAIN[p.index]) then
-            wp.sheathed = nil
+        local category, index = core.live_action(p.hunter, true)
+        local sub = category and category * 1000 + index
+        local cut = s.ticks > 0 and sub ~= s.sub and not ROOTS[s.row][sub]
+        s.sub = s.ticks > 0 and sub or s.sub
 
-            for i, part in ipairs(set.layers) do
-                kit.sub_end(p, i - 1, s.bank, part.motion, part.add)
-            end
+        if s.actions ~= kit.actions then
+            local action = base_action(p)
+            s.actions = kit.actions
 
-            -- Boost still turns on if the gesture is cut short before its trigger frame
-            if s.name == "boost_on" and not s.requested and boost.available("BOOST") then
-                kit.switch_on()
+            if not action or not GOES_ON[action:call(API.influence)] then
+                cut = true
+
+                -- started in the gesture's first frame, it makes the game refuse the beta's (changeActionRequest, beta
+                -- 0x61797c)
+                if s.ticks == 0 and s.name == "boost_on" then
+                    s.requested, boost.interval = true, -1
+                end
             end
-        elseif s.rate < 1 then
-            for i in ipairs(set.layers) do
-                kit.sub_rate(p, i - 1, s.rate)
-            end
+        end
+
+        if cut then
+            end_sheathed(p, s)
+        end
+    end
+
+    -- The motion's sound, in the frame the left arm's layer reaches it. Call it after the motions have moved on.
+    function parts.late_sheathed(p)
+        parts.cut_sheathed(p) -- where the weapon's update did not run
+
+        if wp.ends_checked ~= kit.frame then
+            parts.gestures_end(p)
+        end
+
+        local s, layer = wp.sheathed, kit.sub_layer(p, 0)
+
+        if s and not s.sounded and s.ticks > 0 and layer:call(core.API.layer_bank) == s.bank
+            and layer:call(core.API.layer_motion) == s.set.layers[1].motion
+            and layer:call(core.API.layer_frame) >= s.set.sound[1] then
+            s.sounded = true
+            sound.trigger(p.hunter, s.set.sound[2])
         end
     end
 
@@ -1527,7 +1884,7 @@ function kit.new(wp, data, spec)
             return false
         end
 
-        if parts.on_action(p, "cWpMoveOff") then -- the dash button started a sheathe, the gesture replaces it
+        if parts.on_action(p, table.unpack(SHEATHES)) then -- the gesture replaces the sheathe
             local move = data.actions.cMove
             if move then
                 core.request_action(p.hunter, move[1], move[2])
@@ -1541,11 +1898,25 @@ function kit.new(wp, data, spec)
             return false
         end
 
-        kit.sub_motion(p, 1, data.bank, upper - 1, { moving = 0.0, speed = 2.0, connect = connect[upper - 1], start = from })
-        local at = spec.sound_at[name]
+        kit.sub_motion(p, 1, data.bank, upper - 1,
+            { moving = 0.0, speed = 2.0, connect = connect[upper - 1], start = from })
+        clear_sub(p)
+        core.guard("gesture posture", posture, p)
+        local cue = spec.sounds[name]
 
-        wp.gesture = { name = name, motion = upper, frame = from or 0, time = 0, rate = 1.0, ticks = 0,
-            requested = requested, sounded = at == nil or (from ~= nil and from >= at) }
+        wp.gesture = {
+            name = name,
+            motion = upper,
+            host = wp.host,
+            born = from and 0 or kit.frame,
+            frame = from or 0,
+            time = 0,
+            rate = 1.0,
+            ticks = 0,
+            requested = requested,
+            sounded = cue == nil or (from ~= nil and from >= cue[1]),
+        }
+
         return true
     end
 
@@ -1555,135 +1926,287 @@ function kit.new(wp, data, spec)
         kit.sub_end(p, 1, data.bank, g.motion - 1)
     end
 
+    -- Frame of the gesture's upper body motion, nil while its layer does not play it.
+    local function gesture_frame(p, g)
+        local layer = kit.sub_layer(p, 0)
+        return layer and layer:call(core.API.layer_bank) == data.bank and layer:call(core.API.layer_motion) == g.motion
+            and layer:call(core.API.layer_frame) or nil
+    end
+
+    -- After the motions: the sound track of the gesture's motion, and the Boost on of a gesture that a new action did not
+    -- let start (updateBoostOnInAction, after the actions).
+    function parts.late_gesture(p)
+        local g = wp.gesture
+        local cue = g and spec.sounds[g.name]
+
+        if cue and not g.sounded and (gesture_frame(p, g) or -1) >= cue[1] then
+            g.sounded = true
+            sound.trigger(p.hunter, cue[2])
+        end
+
+        if wp.refused then
+            local _, _, flags = spec.tracks(p)
+            wp.refused = false
+            boost.interval = -1 -- the cooldown starts with the gesture, which did not
+            parts.in_action(p, flags)
+        end
+    end
+
     function parts.update_gesture(p, dt)
+        local aim, host = kit.aiming(p), standing_gesture()
+        if host and hold_gesture(p, host, aim) then
+            parts.turn_on(host)
+            host.taken = true
+        end
+
         local g = wp.gesture
         if not g then
             return
         end
 
+        local taken = hold_gesture(p, g, aim)
+        core.guard("gesture posture", posture, p)
+
         local m = data.motions[g.motion]
         g.time, g.ticks = g.time + dt, g.ticks + 1
-        g.frame = math.min(g.frame + dt * 60, m.frames)
-        local frame = g.frame
-        wp.no_sheathe = os.clock() + 0.1
+        local playing = gesture_frame(p, g)
 
-        if not g.sounded and frame >= spec.sound_at[g.name] then
-            g.sounded = true -- from the motion's sound track
-            sound.trigger(p.hunter, GESTURE_SOUND[g.name])
+        if playing and playing > g.frame + dt * 60 + 2 then -- the layer still shows the last run of the same motion
+            playing = nil
         end
 
-        if g.ticks == 3 then
+        g.frame = playing or math.min(g.frame + dt * 60, m.frames)
+        local frame = g.frame
+
+        if g.ticks == 3 and not taken then
             kit.sub_ensure(p, 0, data.bank, g.motion)
             kit.sub_ensure(p, 1, data.bank, g.motion - 1)
         end
 
         if g.name == "boost_on" and not g.requested and m.trigger and frame >= m.trigger.ActionTrg1[1] then
-            g.requested = true -- _ActionTrg1 turns Boost on
-
-            if boost.available("BOOST") then
-                kit.switch_on(true)
-            end
+            g.requested = true -- _ActionTrg1 turns Boost on, whatever the cooldown the gesture started
+            kit.switch_on(true)
         end
 
-        -- The hunter stopped, so continue as the standing version from the same frame. Not in Focus Mode, where the
-        -- base action stays in the aiming stance.
-        if not wp.host and p.drawn and spec.standing[g.name] and frame < m.frames - 20 and parts.on_action(p, "cIdle", "cIdleTurn") then
-            parts.gesture_off(p, g)
+        -- While moving, the upper body layer fades out from the motion's _OverwriteMovingBlendRate_3 key. Standing
+        -- brings it back, and the gesture plays to its end (cHunterSubMotionWatcherCustomizer.updateMain). The full
+        -- body layer does the same by itself.
+        local global, rule = global_param(), gesture_rule(p)
+        local speed = global and global:get_field("_SubMotion_MovingBlendRateSpeed")
+        local target = (m.fade and frame >= m.fade and rule and rule.moving) and 0 or 1
 
-            if wp.start(p, g.name) then
-                wp.host.requested, wp.host.resume, wp.host.sounded = g.requested, frame, g.sounded
-            elseif g.name == "boost_on" and not g.requested and boost.available("BOOST") then
-                kit.switch_on()
-            end
-
-            return
-        end
-
-        -- a moving hunter drops the gesture from GESTURE_FADE on
-        if frame >= GESTURE_FADE and parts.on_action(p, "cMove", "cMoveTurn", "cAimWalk") then
-            g.rate = math.max(0, g.rate - 2.0 * dt)
+        if speed and g.rate ~= target and not taken then
+            g.rate = target < g.rate and math.max(target, g.rate - speed * dt) or math.min(target, g.rate + speed * dt)
             kit.sub_rate(p, 0, g.rate)
         end
 
-        -- in Focus Mode the beta goes to cAimStart once the motion is in PHASE_1
-        local aim = kit.aiming(p)
-
-        local plain = parts.on_action(p, "cIdle", "cIdleTurn", "cMove", "cMoveStop", "cMoveTurn", "cWpMoveOff", "cAimIdle",
-            "cAimWalk", "cAimWalkStop")
-        local over = not p.drawn or wp.host ~= nil or g.rate <= 0 or frame >= m.frames - 1
-            or (aim and kit.phase_now(m, frame) == "PHASE_1") or not plain
-        if over then
+        -- In Focus Mode the beta goes to cAimStart once the motion is in PHASE_1. A motion without phase keys, the off
+        -- gesture's, is in PHASE_1 throughout.
+        local over = g.over
+        if taken or not p.drawn or over
+            or (aim and (kit.phase_now(m, frame) or "PHASE_1") == "PHASE_1") then
             parts.gesture_off(p, g)
-
-            -- Boost still turns on if the gesture is cut short before its trigger frame
-            if g.name == "boost_on" and not g.requested and boost.available("BOOST") then
-                kit.switch_on()
-            end
+            parts.turn_on(g)
 
             -- aiming is a sub action too, so request it again
-            if aim and plain and p.drawn and not wp.host then
+            if aim and not taken and p.drawn then
                 core.request_sub(p.hunter, "app.WpCommonSubAction.SetID", "AIM_START")
+            elseif over and not taken and p.drawn and not wp.host then
+                core.guard("gesture end", back_to_root, p)
             end
         end
     end
 
-    -- Boost on (BOOST_ONOFF_TRIGGER in the beta).
-    function parts.boost_on(p)
-        if not core.pressed("boost_toggle") then
-            return
+    -- The gestures end in their own update at the end of the motion (cBoostOnOffSubBase.doUpdate beta 0xe57ba1,
+    -- cBoostOn.doUpdate 0x60aca3b), and the sub table takes the next sub action in the frame after (cIsActionEnd). Call
+    -- it from the weapon's update.
+    function parts.gestures_end(p)
+        local g, s = wp.gesture, wp.sheathed
+        wp.ends_checked = kit.frame
+
+        if g and g.ticks > 0 then
+            local playing = gesture_frame(p, g)
+            g.over = kit.sub_over(p, 0, data.bank, g.motion) or not playing and g.frame >= data.motions[g.motion].frames
         end
 
-        wp.no_sheathe = os.clock() + 0.3 -- one of the two buttons is dash, which would sheathe
-        local _, _, flags = spec.tracks(p)
-        if kit.in_window(flags, "Basic02_BoostOnDisableInAction", p.frame) then
-            return
+        if s and s.ticks > 3 then
+            s.over = p.hunter:call(API.hunter_motion):call(API.sub_over, 0) == true
+        end
+    end
+
+    -- Starts a drawn gesture in place of the one that runs. `stand`: on the base layer.
+    local function begin(p, name, stand)
+        local g = wp.gesture or standing_gesture()
+        if g then
+            if wp.gesture then
+                parts.gesture_off(p, g)
+            end
+
+            parts.turn_on(g)
         end
 
-        boost.input("BOOST")
-
-        if spec.trigger and spec.trigger(p) then
-            return
+        if not stand then
+            if not parts.gesture(p, name) then
+                return false
+            end
+        elseif not wp.start(p, name) then
+            return false
+        else
+            clear_sub(p)
+            wp.host.born = kit.frame
         end
 
-        -- The dash button usually comes in first and starts a sheathe. The beta cancels that into the gesture.
-        if not p.drawn and p.category == 0 and SHEATHED_PLAIN[p.index] then -- sheathed, standing or moving
-            if wp.sheathed then
-                return
-            end
-
-            if boost.available("BOOST") and not parts.sheathed(p, "boost_on") then
-                kit.switch_on()
-            end
-
-            return
+        if name == "boost_on" then
+            gesture_started(true)
+            kit.boost_commands_off()
         end
 
-        local free = not wp.host and not wp.gesture and p.drawn
-        local standing = free and parts.on_action(p, "cIdle", "cIdleTurn", "cWpOff", "cWpDodgeOff")
+        return true
+    end
 
-        -- Focus Mode counts as moving: the base action returns to the aiming stance and the sub layers keep the gesture
-        local moving = free and parts.on_action(p, "cMove", "cMoveStop", "cMoveTurn", "cWpMoveOff", "cAimIdle", "cAimWalk",
-            "cAimWalkStop")
+    -- Boost on in the middle of an action (updateBoostOnInAction, beta 0x2df6a0). The gauge must reach the amount to
+    -- turn on even when boosted.
+    function parts.in_action(p, flags)
+        if not p.drawn or kit.in_window(flags, "Basic02_BoostOnDisableInAction", p.frame)
+            or (spec.after_trigger and spec.after_trigger(p)) or boost.gauge < boost.need() or boost.interval >= 0 then
+            return false
+        end
 
-        if boost.available("BOOST") then
-            if standing and wp.start(p, "boost_on") then
-                return
-            end
-
-            if moving and parts.gesture(p, "boost_on") then
-                return
-            end
-
-            if spec.recovery and spec.recovery(p) and wp.start(p, "boost_on") then
+        kit.in_handling(function()
+            if boost.gauge < boost.need() or boost.interval >= 0 then
                 return
             end
 
             kit.switch_on()
-        elseif not boost.active then -- not available and not boosted: the failed gesture
+            kit.boost_commands_off(boost.rules.param.CancelConflictedCommandSecond) -- doBoostOn 0xaac4e20
+            wp.switched = true -- _IsExecutedBoostOnOffInAction, the Great Sword clears it when an action starts
+        end)
+
+        return true
+    end
+
+    -- The drawn slinger shot has a row of its own: in its _BoostOn windows the held chord is enough, and the shot goes
+    -- to the aiming stance with the on gesture (WpCommon_Pack table_32eb7482, beta 0x75c960 and 0x103d760).
+    local function slinger_row(p, cancel)
+        local stance = data.actions.cAimIdle
+        return core.held("boost_toggle") and not wp.host and p.drawn and parts.on_action(p, "cSlingerShoot")
+            and kit.in_window(cancel, "BoostOn", p.frame) and boost.available("BOOST") and not boost.halted
+            and core.request_action(p.hunter, stance[1], stance[2]) and begin(p, "boost_on")
+    end
+
+    -- Boost on (the beta's BOOST_ONOFF_TRIGGER). Its keys wait kit.boost_lag, like the beta's BOOST_ONOFF_L/R, but the
+    -- windows count from the press.
+    function parts.boost_on(p)
+        local _, cancel, flags = spec.tracks(p)
+
+        if slinger_row(p, cancel) then
+            return
+        end
+
+        -- without enough gauge the Boost Action breaks the sheathe off into the failed gesture (table_dd0194aa)
+        if sheathe_hold(p, cancel) and not boost.available("ACTION") and not wp.gesture then
+            begin(p, "boost_failed", not kit.steering(p))
+            return
+        end
+
+        local pressed, press = toggle_pressed(), wp.boost_press
+
+        if not pressed and not press then
+            wp.boost_asked = false
+            return
+        end
+
+        -- The Boost rows belong to the empty and the aiming sub actions, and to a drawn on or off gesture
+        -- (cBoostOnSub, cBoostOffSub), not to the failed one. The sheathes have a row of their own.
+        local host, sub = wp.host, sub_action(p)
+        local g = wp.gesture or standing_gesture()
+        local free = p.drawn and not (g and g.name == "boost_failed")
+        local rows = free and (not sub or SUB_AIM[sub] == true)
+
+        local standing = free and not host and (parts.on_action(p, "cWpOff", "cWpDodgeOff")
+            or (rows and parts.on_action(p, "cIdle", "cIdleTurn")))
+
+        -- Focus Mode counts as moving: the base action returns to the aiming stance and the sub layers keep the gesture
+        local moving = free and not host and (parts.on_action(p, "cWpMoveOff")
+            or (rows and parts.on_action(p, "cMove", "cMoveStop", "cMoveTurn", "cAimIdle", "cAimWalk", "cAimWalkStop")))
+
+        -- the weapon's own Boost on row, which cuts the action short (spec.recovery)
+        local cuts = spec.recovery and spec.recovery(p)
+        local rule = gesture_rule(p)
+        local section = 0
+
+        if not p.drawn then
+            local open, pre = parts.sheathed_window(p)
+            section = open and 2 or pre and 1 or 0
+        elseif standing or moving or cuts or (rows and g) then -- a gesture's own motion has the window throughout
+            section = 2
+        elseif rows and rule and rule.starts then
+            local pre, open = parts.pre_open(p, cancel, "BoostOn"), parts.open(p, cancel, "BoostOn")
+            section = open and 2 or pre and 1 or 0
+        end
+
+        if not press then
+            press = { section = section, due = os.clock() + (kit.boost_lag or 0), actions = kit.actions }
+            wp.boost_press = press
+        end
+
+        press.moved = press.actions ~= kit.actions
+        press.cuts = cuts or (press.cuts and not press.moved)
+        local on, taken, over = step_toggle(press, section, os.clock() >= press.due)
+
+        if over then
+            wp.boost_press = nil
+        end
+
+        if section > 0 then
+            kit.toggle_hides()
+        end
+
+        -- the gauge flashes on the first frame of the press that could turn Boost on in an action
+        local asked = on and not kit.in_window(flags, "Basic02_BoostOnDisableInAction", p.frame)
+        if asked and not wp.boost_asked then
+            boost.input("BOOST")
+        end
+
+        wp.boost_asked = asked
+
+        if not on or (spec.trigger and spec.trigger(p)) then
+            return
+        end
+
+        -- The dash button usually comes in first and starts a sheathe. The beta cancels that into the gesture.
+        if not p.drawn then
+            local row = taken and parts.sheathed_row(p)
+            if row and boost.available("BOOST") and not boost.halted and parts.sheathed(p, "boost_on", row) then
+                gesture_started(true)
+                kit.boost_commands_off()
+            end
+
+            return
+        end
+
+        -- in an action's _BoostOn window the gesture plays over that action (the rows of sub cNothing), and always over
+        -- the standing gesture
+        local above = taken and rows and (standing_gesture() ~= nil or gesture_allowed(p))
+
+        -- the gesture rows' judge also refuses where Boost would end at once (cWpBoostAvailableCheck, beta 0x1ba73e)
+        local available = boost.available("BOOST") and not boost.halted
+
+        if taken and available and ((standing and begin(p, "boost_on", true)) or (moving and begin(p, "boost_on"))
+            or (press.cuts and begin(p, "boost_on", true)) or (above and begin(p, "boost_on"))) then
+            return
+        end
+
+        -- not during an on or off gesture, the beta's attribute BOOST_ONOFF
+        if (not g or g.name == "boost_failed") and parts.in_action(p, flags) then
+            return
+        end
+
+        if taken and not available and not parts.boost_row() then -- the failed gesture
             if standing then
-                wp.start(p, "boost_failed")
-            elseif moving then
-                parts.gesture(p, "boost_failed")
+                begin(p, "boost_failed", true)
+            elseif moving or above then
+                begin(p, "boost_failed")
             end
         end
     end

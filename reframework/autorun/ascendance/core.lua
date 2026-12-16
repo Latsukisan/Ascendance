@@ -107,6 +107,7 @@ local API = core.api {
     combat_angry = { "app.cHunterSkill", "isCombatAngryBoss(app.HunterCharacter)" },
     request = { "app.HunterCharacter", "changeActionRequest(app.AppActionDef.LAYER, ace.ACTION_ID, System.Boolean)" },
     base_controller = { "app.CharacterBase", "get_BaseActionController()" },
+    sub_controller = { "app.CharacterBase", "get_SubActionController()" },
     motion_component = { "app.CharacterBase", "get_MotionComponent()" },
     current_action = { "ace.cActionController", "get_CurrentActionID()" },
     get_action = { "ace.cActionController", "getAction(ace.ACTION_ID)" },
@@ -429,10 +430,10 @@ function core.stick(p)
     return input ~= nil and input:call(API.stick_magnitude) > stick_limit()
 end
 
--- Category and index of the current base action. The snapshot is taken before the game's update, so later in the
--- frame it can be one action behind.
-function core.live_action(hunter)
-    local controller = hunter:call(API.base_controller)
+-- Category and index of the current base action, or of the sub action with `sub`. The snapshot is taken before the
+-- game's update, so later in the frame it can be one action behind.
+function core.live_action(hunter, sub)
+    local controller = hunter:call(sub and API.sub_controller or API.base_controller)
     local id = controller and controller:call(API.current_action)
     if not id then
         return nil
@@ -473,14 +474,59 @@ function core.vibrate(guid)
     end
 end
 
--- Starts the sub action that belongs to a base action again, which ends what runs on the sub layers.
-function core.reset_sub(hunter, action)
+-- Starts the sub action that belongs to a base action again, which ends what runs on the sub layers. With `soft` the
+-- game may refuse it, as it does in the first 0.166 s of an action that resets the sub action itself.
+function core.reset_sub(hunter, action, soft)
     local root = action:get_field("_RootSubActionId")
     if not root or root:get_field("_HasValue") ~= true or not LAYER_SUB then
         return false
     end
 
-    return hunter:call(API.request, LAYER_SUB, root:get_field("_Value"), true) == true
+    return hunter:call(API.request, LAYER_SUB, root:get_field("_Value"), not soft) == true
+end
+
+-- An action's root sub action as category * 1000 + index, false if it has none, nil if unreadable.
+function core.root_sub(action)
+    local root = action:get_field("_RootSubActionId")
+    if not root then
+        return nil
+    end
+
+    if root:get_field("_HasValue") ~= true then
+        return false
+    end
+
+    local id = root:get_field("_Value")
+    return id and id:get_field("_Category") * 1000 + id:get_field("_Index") or nil
+end
+
+-- Sets it, `key` as core.root_sub gives it. Returns true if it was written.
+function core.set_root_sub(action, key)
+    local td = sdk.find_type_definition("System.Nullable`1<ace.ACTION_ID>")
+    if not td then
+        return false
+    end
+
+    local root = ValueType.new(td)
+    root:set_field("_HasValue", key ~= false)
+
+    if key then
+        root:set_field("_Value", action_id(key // 1000, key % 1000))
+    end
+
+    return pcall(action.set_field, action, "_RootSubActionId", root) == true
+end
+
+-- Asks for an action's root sub action at once, as the start of a base action does. Without one it is {0,0}, the
+-- nullable's default (HunterCharacter.doBaseActionEnter, beta 0x85e574).
+function core.request_root(hunter, action)
+    local key = core.root_sub(action)
+    if key == nil or not LAYER_SUB then
+        return false
+    end
+
+    key = key or 0
+    return hunter:call(API.request, LAYER_SUB, action_id(key // 1000, key % 1000), true) == true
 end
 
 -- Requests a sub action by its static id, e.g. ("app.WpCommonSubAction.SetID", "AIM_START").
