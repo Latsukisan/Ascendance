@@ -69,6 +69,18 @@
 * natives/STM/GameDesign/text/excel_action/actionguidedatanametextcommon.msg.23
   natives/STM/Motion/Gimmick/ItemModel/it5104_0000/it5104_0000.motbank.4
   natives/STM/Motion/Gimmick/ItemModel/it5104_0000/it5104_0000_0/it5104_0000_0.motlist.992
+* natives/STM/Motion/Player/Common/plc_BaseMove/plc_BaseMove.motlist.992
+* natives/STM/Motion/Player/Common/plc_BaseMove/plc_BaseMove_mct.user.3
+* natives/STM/Motion/Player/Common/plc_Damage/plc_Damage.motlist.992
+* natives/STM/Motion/Player/Common/plc_Female/plc_Female.motlist.992
+* natives/STM/Motion/Player/Common/plc_Gesture/plc_Gesture.motlist.992
+* natives/STM/Motion/Player/Common/plc_Gesture/plc_Gesture_mct.user.3
+* natives/STM/Motion/Player/Common/plc_ItemUse/plc_ItemUse.motlist.992
+* natives/STM/Motion/Player/Common/plc_ItemUse/plc_ItemUse_mct.user.3
+* natives/STM/Motion/Player/Common/plc_RideFree/plc_RideFree.motlist.992
+* natives/STM/Motion/Player/Common/plc_Skills/plc_Skills.motlist.992
+* natives/STM/Motion/Player/Common/plc_Slinger/plc_Slinger.motlist.992
+* natives/STM/Motion/Player/Common/wp_Damage/wp_Damage.motlist.992
 * natives/STM/Sound/UserData/02_Container/Hunter/HunterWeapon_ContainerListData.user.3
 * natives/STM/Sound/UserData/02_Container/Hunter/Hunter_ContainerListData.user.3
 * natives/STM/Sound/UserData/02_Container/Weapon/Wp03Base_ContainerListData.user.3

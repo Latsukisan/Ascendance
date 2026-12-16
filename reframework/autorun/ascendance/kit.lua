@@ -729,6 +729,79 @@ function kit.set_motion(p, id, start, cut)
     supporter:call(API.set_motion_ex, id, detail, 0)
 end
 
+-- The check the game's own actions make: the base layer's motion has reached its _MotionEnd key or its last frame.
+function kit.motion_over(p)
+    return p.hunter:call(API.hunter_motion):call(API.motion_over, 0) == true
+end
+
+-- The beta's gestures end in their own update at the end of the motion, which shows its last frame once more, and the
+-- next action starts in the frame after (cBoostOnOff.doUpdate 0x69a899c, cActionEndToRequestAction 0x13105f0). A carrier
+-- that answers the end in its own update (base cIdle.doUpdate 0x9f2b4e8) is kept from seeing it by stepping the frame back
+-- by half of what this update adds, so the motion update comes back to the last frame. Returns false and changes nothing
+-- where the layer still reports the end. seconds: the hunter's time of this update.
+function kit.hold_last_frame(p, seconds)
+    local frame = p.layer:call(core.API.layer_frame)
+    local back = math.min(frame, (seconds or 0) * 30)
+    if not API.set_frame or back <= 0 then
+        return false
+    end
+
+    p.layer:call(API.set_frame, frame - back)
+
+    if kit.motion_over(p) then
+        p.layer:call(API.set_frame, frame)
+        return false
+    end
+
+    return true
+end
+
+-- What the game notes about the base layer's link motion.
+local function link_state(supporter)
+    local work = supporter:call(API.connect):get_field("_LayerCoordinator"):call(API.layer_info, 0)
+        :get_field("<LinkCtrlWork>k__BackingField")
+    return work:get_type_definition():is_a("ace.cMotionConnectSupporter.cLinkControlWork") and work
+end
+
+-- True while a link motion plays on the base layer, before the motion that was asked for.
+function kit.linking(p)
+    return link_state(p.hunter:call(API.hunter_motion)):get_field("_LinkElement") ~= nil
+end
+
+-- The same as set_motion after `from` = { id, frame }, with the link motion and the blend the beta's connect data has from
+-- there. For an action whose doEnter has just set a motion of its own, which nobody has seen yet.
+function kit.set_motion_after(p, id, from)
+    local supporter = p.hunter:call(API.hunter_motion)
+    local link = supporter:call(API.link_element, id, from.id, from.frame)
+    local step = link and link:call(API.link_list):call(API.link_first, 0)
+    local first = step and supporter:call(API.connect):call(API.link_motion, step) or id
+
+    local one = supporter:call(API.connect_data, first)
+    local change = one and supporter:call(API.change_param, one, from.id, from.frame)
+    local detail = ValueType.new(DETAIL)
+
+    if change then
+        local start = step and step:call(API.link_start) or -1
+
+        detail = kit.motion_detail({
+            start = start >= 0 and start or change:call(API.change_start),
+            frames = change:call(API.change_frames),
+            mode = change:call(API.change_mode),
+            curve = change:call(API.change_curve),
+        })
+    end
+
+    supporter:call(API.set_motion_ex, first, detail, 0)
+
+    if step then -- what startLinkedMotion notes (base game 0x809bab0); the game goes on to `id` when the link is over
+        local work = link_state(supporter)
+        work:set_field("_FromMotionSetID", from.id)
+        work:set_field("_TargetMotionSetID", id)
+        work:set_field("_CurrentIndex", 0)
+        work:set_field("_LinkElement", link)
+    end
+end
+
 -- o: add (additive), moving (blend rate while moving), speed (how fast it gets there), forced (full blend from the
 -- first frame), connect (connect data), start (start frame), observe (the game ends it when the base action
 -- changes), special (blend rate while an idle variety motion plays)
