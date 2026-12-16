@@ -151,10 +151,8 @@ local function make(handle, spec)
     handle.player, handle.started = player, true
 end
 
--- spec: { path, parent, joint, position, offset, rotate (degrees), turned, scale, externs, switches, detached, kind }.
--- `position`: the place in the world, with the parent's rotation. `turned`: `rotate` turns the offset too. `detached`
--- places the effect at its parent once and leaves it there. `kind`: "weapon" or "bracer", else on the body. Returns a
--- handle, or nil if the game plays no such effect now. Safe in hooks, fx.update makes the objects.
+-- Queue from hooks. Only fx.update creates objects. Detached effects inherit the initial transform once.
+-- Angles are in degrees. Set turned to rotate the offset as well.
 function fx.play(spec)
     local p = core.player
     local mute = p and spec.kind ~= "bracer" and (spec.kind == "weapon" and p.mute_weapon or p.mute_body)

@@ -203,11 +203,8 @@ local function id(motion)
     return data.bank << 12 | motion
 end
 
--- Moves the beta adds. `refuse`: carrier follow-ups the move lacks. `hold`: Boost keep priority. `armor`: damage rate
--- of kit.armor. `beta`: the beta's action, for the moves its Boost gestures play over (data.gesture_rules). `plain`: no
--- charge skills (Dark Blade and the like). `walk`: motion to walk out with, if not the carrier's. `boost`: a Boost
--- Action (cBoostBase), no charge lean, ends the draw skill. `gimmick`: ends the weapon's charge gimmick, which the
--- carrier keeps (endWpGimmickType0304_onActionEnter, beta 0x5d1ac80, skips only the charge classes and cBoostAction2).
+-- gimmick ends the carrier's charge effect. The beta exempts charges and cBoostAction2
+-- (endWpGimmickType0304_onActionEnter, 0x5d1ac80).
 local MOVES = {
     -- Boosted Leaping Slash (cBoostAction). `other`: it can follow its carrier, an action cannot restart itself.
     leap = { beta = "cBoostAction", carrier = "cParrySlashForward", other = "cParrySlash", motion = 40,
@@ -319,11 +316,7 @@ for class, key in pairs(data.actions) do
     classes[key[1] * 1000 + key[2]] = class
 end
 
--- wp00.class: the hunter's action, as of the last weapon update. wp00.move: the beta move on it, if any.
--- charge: the state the base game's charge lacks.
---   lv4: fourth level reached, quick: which of data.charge.rates applies, kind: a charge type only the beta has,
---   wait: motion and frame the charge starts at, full: boosted True Charge, over: ended by time,
---   released, fresh: see true_charge, fly: timer and level of a jump out of a slide
+-- wp00.class identifies the base action. wp00.move identifies the hosted move.
 local charge = {}
 
 local function met(state)
@@ -515,7 +508,6 @@ local function restore(notes)
     end
 end
 
--- Undoes what the current move and the one before it changed.
 local function drop_host()
     local host = wp00.host
     wp00.host = nil
@@ -572,8 +564,7 @@ local function stand(p, name)
     return true
 end
 
--- The carrier takes the root sub action and influence of the beta's action (data.sub_roots). `name`: the move, nil for
--- the carrier's own. `again`: the beta starts a new action on the running carrier, whose start asks for the root at once
+-- Apply data.sub_roots before entry. On a reused carrier, request the root immediately
 -- (HunterCharacter.doBaseActionEnter, beta 0x85d7e0).
 function wp00.sub_rules(p, host, name, again)
     local action = action_of(p, host.class)
@@ -836,7 +827,6 @@ local function charge_after(wp)
     end
 end
 
--- The fourth level's glow on the hunter, for as long as something charges.
 local function glow(p)
     local on = charge.lv4 == true and charge.asked ~= nil and charge.asked ~= REQUEST_NONE and not p.mute_body
     if on and not (wp00.glow and wp00.glow.player) then
@@ -947,7 +937,6 @@ local function turn_to_stick(p, action, now)
     end
 end
 
--- Runs in the frame an action starts, after the game has set it up.
 local function entered(p, wp, class)
     local from, left, host = wp00.class, wp00.move, wp00.host
     local walk = left == "walk_charge" and host and (host.before or host) or nil
@@ -1142,9 +1131,8 @@ local function filter_tracks(p)
     end
 end
 
--- What the beta's actions raise on every frame.
--- With Boost on every guard is a perfect one (HunterCharacter.doLateUpdateEnd, beta 0x55a11f7). A status flag lives
--- through the frame after the one that raised it, so it is taken back when the guard is over.
+-- Boost gives every guard a perfect guard (HunterCharacter.doLateUpdateEnd, beta 0x55a11f7).
+-- Clear the status on exit because it lasts another frame.
 local function perfect_guard(p)
     if not WP.has_status or not WP.on_status or not GUARD or not TECHNICAL_GUARD then
         return
@@ -1333,9 +1321,8 @@ function wp00.pull(p, pressed, chord)
     return true
 end
 
--- The True Charge's own update: the boosted charge once Boost is on (cChargeBase.checkSetBoostMotion, beta 0xcfd800),
--- and its release (cSpiritCharge.doUpdate 0x103f825), which the table reads in the next frame. If the charge started
--- boosted, holding the button again cancels the release.
+-- A second hold can cancel release on a boosted start. The table reads the release next frame.
+-- Beta cChargeBase.checkSetBoostMotion 0xcfd800, cSpiritCharge.doUpdate 0x103f825.
 local function true_charge_update(p)
     if wp00.class ~= "cSpiritCharge" then
         return
@@ -1431,7 +1418,6 @@ local function both_up(p)
     return not core.keep(p, "KEEP_ATTACK_00") and not core.keep(p, "KEEP_ATTACK_01")
 end
 
--- Per-frame rules of the moves.
 local RULES = {}
 
 function RULES.leap(p, host, dt, flags)
@@ -1565,9 +1551,7 @@ local WIDE = { "ATTACK_01", "cStrongSideSlash", "STRONG_SIDE_SLASH" }
 local STRONG_FIRST = { STRONG[1], STRONG[2], STRONG[3], first = true }
 local WIDE_FIRST = { WIDE[1], WIDE[2], WIDE[3], first = true }
 
--- Rows of the beta's command table that the base game's lacks, by move or action: { command, target, cancel flag,
--- condition }. They are read in this order. The _DELAY commands are the same buttons with a window of their own. The
--- Focus Strike comes before all of them except those with `first`.
+-- Rows run in order. Only first rows outrank Focus Strike. _DELAY commands have separate windows.
 local ROWS = {
     leap = { OFFSET_CHARGE, WIDE_LEAP, SPIRIT },
     offset = {
@@ -1635,7 +1619,6 @@ local function rows_now()
     return ROWS[wp00.move or wp00.class]
 end
 
--- Drops the presses of the single attack buttons.
 local function drop_singles()
     local kept = wp00.kept
     wp00.kept = { ATTACK_00_01 = kept.ATTACK_00_01, BOOST_ACTION_SINGLE = kept.BOOST_ACTION_SINGLE }
@@ -1712,9 +1695,8 @@ local function bit_on(bits, command)
     return command ~= nil and bits:call(WP.bit_on, command) == true
 end
 
--- Both attack buttons held from the start of a draw: the walking charge. The draw's own update latches the held
--- Triangle and raises WP00_WPON_TO_PARRY_SLASH in _ActionFlag2 (cWpOn.doUpdate, beta 0x787de05, cWpMoveOn 0xfa7beb),
--- which the table reads in the next frame with its Normal bits (cWp00WponToParrySlash 0x1082700).
+-- WP00_WPON_TO_PARRY_SLASH latches on _ActionFlag2 (cWpOn.doUpdate 0x787de05, cWpMoveOn 0xfa7beb).
+-- cWp00WponToParrySlash (0x1082700) checks the Normal bits next frame.
 local function draw_update(p, fresh)
     local entry, _, flags = tracks(p)
     local done = entry and entry.trigger and entry.trigger.ActionTrg3
@@ -1885,9 +1867,8 @@ local function boosted_finish(p, on)
     end
 end
 
--- Power Clash: R1, switching Boost on, or one press of the mash button with Boost on goes to the finisher. The action's
--- update raises BLOCK_FINISH for the table of the next frame (cGuardReaction_Block.updateBlock, beta 0xcef166), and
--- sees a Boost on by button in the update after it (0xcef0c6).
+-- cGuardReaction_Block.updateBlock raises BLOCK_FINISH for the next frame (beta 0xcef166).
+-- It sees manual Boost activation one update later (0xcef0c6).
 local function clash(p)
     local action = wp00.class == "cGuardReaction_Block" and action_of(p, wp00.class)
     if not action or wp00.pending then
@@ -2275,7 +2256,6 @@ function wp00.update(p, dt)
         end
     end)
 
-
     if WP.motion_speed and (wp00.speed or wp00.sped) then -- the beta sets the motion speed every frame
         p.hunter:call(WP.motion_speed, wp00.speed or 1.0)
         wp00.sped = wp00.speed ~= nil
@@ -2283,7 +2263,6 @@ function wp00.update(p, dt)
 
 end
 
--- After the motions: what the beta reads from the motion's tracks in the same frame.
 function wp00.late(p)
     if not wp00.class then
         return
@@ -2317,7 +2296,6 @@ function wp00.late(p)
     end
 end
 
--- Another weapon is in hand now.
 function wp00.leave()
     drop_host()
     restore(wp00.tuned or {})
@@ -2407,9 +2385,7 @@ local function verdict(p, class)
     return name and MOVES[name].refuse and MOVES[name].refuse[class] and "refuse" or nil
 end
 
--- Sheathed in Focus Mode, the beta's slinger judge ignores the catch shot (Circle) while R1 and R2 or Triangle are
--- held, and the shot (R2) too when Circle or Triangle is also held (the Focus Strike buttons). Clears those presses for
--- the base game's judge and returns what it cleared.
+-- Temporarily mask the overlapping Focus Strike buttons for the sheathed slinger judge.
 local function hold_shots(p, work)
     if p.hunter:call(API.weapon_on) == true then
         return nil
@@ -2459,11 +2435,8 @@ end
 local DRAW_STRIKE = kit.set("cPenetrateSlash", "cPenetrateSlashHigh", "cPenetrateSlashR")
 local DRAWS = kit.set("cWpOn", "cWpMoveOn")
 
--- The beta's Focus Strike rows of both draws register no command (cWp00WpOnPenetrateJudge and its case, beta
--- 0x5b42cb0). The base game's give L2 + R1 (AIM_SP_B) a cancel window, which hides the held R1 while the draw's window
--- is open (conflict groups, base updateCommand 0x7c220f0) and delays the Focus Strike. Skipping the registration
--- crashes the base game's case rows, so only the window is left unset (onActionChanged, base 0x7c22a50, has just
--- cleared it).
+-- cWp00WpOnPenetrateJudge (beta 0x5b42cb0) leaves AIM_SP_B unregistered. Clear only its window
+-- (onActionChanged 0x7c22a50, updateCommand 0x7c220f0). Skipping registration breaks the case rows.
 local function draw_window(controller, command)
     local p = core.player
     if not p or command ~= AIMED_R1 or kit.current ~= parts or not core.cfg.enabled then
@@ -2511,8 +2484,8 @@ function wp00.guide_prev()
     return wp00.after_draw
 end
 
--- ponytail: matches the beta as played, not its files. Walking with the weapon away ends the training combo in both
--- games, but not while the slinger aims (ActionIgnoreComboEndIDList). Then only the standing draw does, by the files.
+-- ponytail: play reports say the moving draw ends the combo while aiming.
+-- ActionIgnoreComboEndIDList only accounts for the standing draw.
 local function draw_ends_combo(retval)
     local p = core.player
     local param = p and sdk.to_managed_object(retval)
@@ -2593,8 +2566,6 @@ local function refuse(args, field)
     return sdk.PreHookResult.SKIP_ORIGINAL
 end
 
--- Button guide: the id to show instead of the action's own, and optionally the id of a state on top of it (a "program
--- call", as the game does for its own moves).
 wp00.guide_rules = data.guide
 wp00.guide_type = core.enum("app.ACTION_GUIDE_VIEW_PARAM_TYPE", "WP00")
 
@@ -2710,7 +2681,6 @@ wp00.guide_lit = data.guide and {
         core.enum("app.ActionGuideID.WP00_Fixed", "WP00_VERTICAL_SLASH")),
 }
 
--- Rows that only show with Boost on, or only in a Boost Trigger window.
 function wp00.guide_when(when)
     if when == "trigger" then
         return wp00.trigger_row == true
@@ -2718,7 +2688,6 @@ function wp00.guide_when(when)
 
     local boosted = boost.active and not wp00.trigger_row
 
-    -- base game row that a Boost row replaces
     if when == "noboost" then
         return not boosted
     end
@@ -2726,14 +2695,12 @@ function wp00.guide_when(when)
     return boosted
 end
 
--- Training area: the three Boost combos replace the game's own while Boost is on.
 wp00.combo_rules = data.combo and WP.combo_table and { table = WP.combo_table, rows = data.combo.rows }
 
 function wp00.combo_when()
     return wp00.guide_when("boost")
 end
 
--- the key arrays of a guide row of the Focus Strike, or nil
 local function strike_rows(param)
     local guide = param and param:get_type_definition():is_a("app.ACTION_GUIDE_VIEW_PARAM")
         and param:get_field("ActionGuideID")
@@ -3018,9 +2985,8 @@ function wp00.install()
         end)
     end
 
-    -- The beta ends the lead-in from a Wide Slash early by a link data field the base game lacks. Its motion supporter does
-    -- it after the command table, before the actions, and adds the frames past the end to the next motion
-    -- (updateLinkedMotion beta 0x543d7e3 and 0x543d75a, called by CharacterBase.updateCore 0x543bda0).
+    -- Carry excess frames across the Wide Slash link before actions update
+    -- (updateLinkedMotion 0x543d7e3, 0x543d75a, CharacterBase.updateCore 0x543bda0).
     if WP.after_table then
         sdk.hook(sdk.find_type_definition("app.cMasterPlayerControllerEntity"):get_method(WP.after_table), function(args)
             local p, cut = core.player, data.cut_link

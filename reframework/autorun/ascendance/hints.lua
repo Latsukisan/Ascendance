@@ -14,8 +14,7 @@ local API = core.api {
 
 local ROW = sdk.find_type_definition("app.user_data.TipsData.cData")
 
--- Two tips of the base game that were dropped, with a placeholder for a text: nothing shows them. The beta's hints take
--- their place in memory, because a new tip needs a place in the save file. How often each was shown is in the settings.
+-- Reuse two unused hint slots. Counts live in the mod settings to avoid changing the save.
 local HINTS = {
     hint_stocks = { tip = "TIPS_TUTORIAL_000098", count = "hint_stocks_shown" },
     hint_boosted = { tip = "TIPS_TUTORIAL_000172", count = "hint_boosted_shown" },

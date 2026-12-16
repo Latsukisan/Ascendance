@@ -59,9 +59,7 @@ local SLINGER_PULL = {
     ["app.PlayerCommonAction.cCatchSlingerGimmickPullEnd"] = true,
 }
 
--- Whether the game shows its HUD (no menu, event or dialogue without HUD). The check only reads global state, so
--- any cGUIHudDisplayControl instance works. The beta also closes the gauge for the radial shortcut menu and the fully
--- open item bar (beta 0x1025c40).
+-- The radial menu and expanded item bar also hide the gauge (beta 0x1025c40).
 local control
 
 local function hud_on()
@@ -187,7 +185,6 @@ local function reveal(object, on)
     object:call(GUIDE.hidden, not on)
 end
 
--- The panels named in `names`, or nil if one is missing.
 local function panels(base, g, names)
     local list = {}
 
@@ -447,9 +444,8 @@ local function faded(name)
     return window:call(API.play_state) ~= name or window:call(API.frame) >= window:call(API.finish)
 end
 
--- The states of GUIBase.updateState (beta 0x56db800, base 0x5951a30): the root window fades in while OPEN and out while
--- CLOSE, and the gauge updates only in VISIBLE, also in the frame it starts to close. A reopen waits for the fade-out.
--- Call it every frame. Returns whether the gauge updates in this frame.
+-- GUIBase.updateState (beta 0x56db800, base game 0x5951a30) updates through the first closing frame.
+-- Wait for the fade-out before reopening.
 local function show(on)
     local was = state
     local readable = window and API.common_state and API.play_state and API.frame and API.finish

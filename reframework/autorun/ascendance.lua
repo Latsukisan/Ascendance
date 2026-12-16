@@ -43,7 +43,6 @@ core.guard("install", loading.install)
 core.guard("install", training.install)
 core.guard("install", hud.install)
 
--- Requests all resources up front, so they are loaded by the time something needs them.
 local function preload()
     local list = { { "via.gui.GUIResource", common.hud.asset } }
     local b = common.bracer
@@ -107,7 +106,6 @@ local function take(weapon)
     end
 end
 
--- Takes everything the mod added out of the scene.
 local function remove()
     local p = core.player
     take(nil)
@@ -138,7 +136,6 @@ re.on_pre_application_entry("UpdateBehavior", function()
                 core.guard("boost", boost.update, dt, p) -- Boost and the gauge go on with every weapon
                 hud.hide()
             else
-                -- title screen or quitting: remove everything the mod added to the scene
                 hud.destroy()
                 fx.clear()
             end
@@ -165,8 +162,6 @@ re.on_pre_application_entry("UpdateBehavior", function()
     end)
 end)
 
--- After the hunter's actions and motions have moved on. What the beta's effects, bracer and gauge do after the motions,
--- and everything that makes objects, is done here.
 re.on_pre_application_entry("LateUpdateBehavior", function()
     local p = core.cfg.enabled and core.player
     local weapon = p and weapon_of(p)
@@ -182,7 +177,6 @@ re.on_pre_application_entry("LateUpdateBehavior", function()
         return
     end
 
-    -- separate guards, so one error does not stop the rest
     core.guard("late state", core.refresh, p)
     core.guard("sounds", sound.update, p, weapon.sounds)
     core.guard("late update", weapon.late, p, late_dt)
@@ -245,7 +239,6 @@ re.on_draw_ui(function()
         end
     end
 
-    -- the buttons that have to be held together, ticked one by one
     local function pad_buttons(label, key)
         local mask, names = cfg[key] or 0, {}
 

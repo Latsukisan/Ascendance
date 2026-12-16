@@ -157,7 +157,6 @@ local function build(p)
     if not part then
         bracer.waited = (bracer.waited or 0) + 1
 
-        -- no slinger part yet
         if bracer.waited < 600 then
             return nil
         end
@@ -213,7 +212,6 @@ local function build(p)
         component:call(API.set_constraint_layer, 0, layer)
     end
 
-    -- Adds itself to the hunter's mesh and stain controllers, so the bracer fades, hides and gets wet like the armor.
     bracer.setting = core.guard("bracer mesh setting", function()
         return object:call(API.add, sdk.typeof("app.MeshSetting"))
     end)
@@ -263,9 +261,7 @@ local function switches(option)
     end
 end
 
--- Plays a bracer effect by its app.EffectID_Common.ID name. `on` (optional) has the values to use instead of the
--- entry's. Without a parent it uses the joint from its entry, on the bracer if it has that joint, else on the hunter's
--- arm.
+-- Use the app.EffectID_Common.ID entry unless overridden. Missing bracer joints fall back to the hunter.
 local function effect(id, on)
     on = on or {}
     local e = spec.effects[id]
@@ -357,7 +353,6 @@ function bracer.switched()
     end
 end
 
--- One-shot effect on the hunter or the weapon.
 local function trigger(p, t)
     local parent
 
@@ -379,8 +374,6 @@ end
 local GUARD = { id = "PL_GAUNTLET_BOOST_REINFORCE" }
 local range_guard -- the range handle IsGuard was turned on in
 
--- Plays the bracer tracks of the current motion, which converted motions cannot have. `entry` is from a weapon's
--- data table, `filters` are the motion sequence filters that are on, `guard`: the hunter guards with Boost on.
 function bracer.tracks(p, entry, filters, guard)
     guarding = guard == true
 
@@ -561,9 +554,8 @@ local function show(p)
     end
 end
 
--- The rim light of the REINFORCE and sparkle effects on the bracer (app.EffectPlEmissiveControl). The base game has no
--- part group for the bracer, so the build moves them to the bow's arrow group, and the bracer is entered there. The game
--- clears a group no effect uses and leaves this one alone otherwise (updateMaterialParam, base game 0x83faf00).
+-- The bracer shares the arrow group for app.EffectPlEmissiveControl.
+-- The game clears unused groups in updateMaterialParam (base game 0x83faf00).
 local function rim_light(hunter)
     if not API.component or not API.emissive or not API.emissive_parts or not API.set_emissive_part or not ARROW then
         return
@@ -618,7 +610,6 @@ function bracer.update(p)
 
         local ok, built = pcall(build, p)
 
-        -- waits for the slinger part
         if ok and built == nil then
             return
         end

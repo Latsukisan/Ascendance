@@ -238,7 +238,6 @@ for _, name in ipairs({ "AIM_ATTACK_00_SP_B", "AIM_ATTACK_01_SP_B", "KEEP_ATTACK
     BELOW_SLINGER[#BELOW_SLINGER + 1] = core.enum("app.PlayerCommand.TYPE", name)
 end
 
--- { index = true, ... } of the common sub actions with these names
 local function sub_actions(...)
     local out = {}
 
@@ -278,9 +277,8 @@ for _, name in ipairs({ "REDUCE_1", "REDUCE_2", "REDUCE_3", "REDUCE_DAMAGE", "NO
     GOES_ON[core.enum("app.HunterDef.SUB_MOTION_INFLUENCE", name) or -1] = true
 end
 
--- The cancel index of those rows. On foot the beta's is 48 with the group All_IgnoreBaseMove: the base game has no 48,
--- so its last, unused one stands in. On the Seikret none is set, which reads as index 0 (IDLE) without a group.
--- `draw`: the beta's HunterCommonCancel.CancelIndex_WpOn (static 0x15f3ac38), which the base game lacks.
+-- Foot gestures use the last spare index for beta 48 (All_IgnoreBaseMove). Seikret gestures use IDLE.
+-- Draw uses HunterCommonCancel.CancelIndex_WpOn (beta 0x15f3ac38).
 local cancel_indexes
 
 local function cancel_index(row)
@@ -334,7 +332,6 @@ end
 local SUB_EMPTY = { [0] = true, [1] = true, [1000] = true, [1001] = true } -- [1]: the one of the sheathes
 local SUB_AIM = { [1009] = true, [1010] = true, [1011] = true } -- cAimStart, cAimRoot, cAimEnd
 
--- The hunter's current sub action, nil for an empty one.
 local function sub_action(p)
     local category, index = core.live_action(p.hunter, true)
     local key = category and category * 1000 + index
@@ -349,12 +346,10 @@ local function global_param()
     return global and global:get_type_definition():is_a("app.user_data.PlayerGlobalParam") and global or nil, catalog
 end
 
--- Pre-cancel and cancel window `name` at `frame`.
 function kit.window(cancel, name, frame)
     return kit.in_window(cancel, "Pre_" .. name, frame), kit.in_window(cancel, name, frame)
 end
 
--- { name = true, ... }
 function kit.set(...)
     local out = {}
 
@@ -423,7 +418,6 @@ function kit.steering(p)
     return (arg ~= nil and API.input_on ~= nil and arg:call(API.input_on) == true) or core.stick(p)
 end
 
--- Turns the hunter toward the stick by up to `degrees`. Returns false without stick input.
 function kit.steer(p, degrees)
     if not (core.stick(p) and API.turn and FRONT) then
         return false
@@ -565,7 +559,6 @@ function kit.mark(p, at, upcoming)
     end
 end
 
--- Stick direction in world space of this frame, nil without stick input.
 function kit.stick_dir(p)
     local input = p.hunter:call(API.context):call(API.command_result)
     return input:get_field("_IsEnableLStick") == true and input:get_field("_InputWorldDir") or nil
@@ -651,9 +644,8 @@ function kit.updated(stage)
     core.guard("bracer motion", bracer.switched)
 end
 
--- Boost on with the chord. If Boost is already on, this spends gauge to extend it. The effect restarts either way. The
--- gestures and the Boost on in an action turn it on in the hunter's update (cBoostOnOffSubBase.doUpdate beta 0xe57bfd,
--- updateBoostOnInAction 0x2df88e).
+-- A second activation spends gauge and restarts the effect.
+-- Beta cBoostOnOffSubBase.doUpdate 0xe57bfd, updateBoostOnInAction 0x2df88e.
 function kit.switch_on(quiet)
     kit.in_update(function()
         boost.request("BOOST", quiet)
@@ -709,8 +701,6 @@ function kit.motion_detail(c, start)
     return detail
 end
 
--- Plays a motion on the base layer the way the game does, with its blend and link motion. `start`: frame to start at.
--- `cut`: no blend.
 function kit.set_motion(p, id, start, cut)
     local supporter = API.hunter_motion and API.set_motion and p.hunter:call(API.hunter_motion)
     if not supporter then
@@ -739,11 +729,8 @@ function kit.motion_over(p)
     return p.hunter:call(API.hunter_motion):call(API.motion_over, 0) == true
 end
 
--- The beta's gestures end in their own update at the end of the motion, which shows its last frame once more, and the
--- next action starts in the frame after (cBoostOnOff.doUpdate 0x69a899c, cActionEndToRequestAction 0x13105f0). A carrier
--- that answers the end in its own update (base cIdle.doUpdate 0x9f2b4e8) is kept from seeing it by stepping the frame back
--- by half of what this update adds, so the motion update comes back to the last frame. Returns false and changes nothing
--- where the layer still reports the end. seconds: the hunter's time of this update.
+-- Keep the last frame through the action update (cBoostOnOff.doUpdate 0x69a899c, cActionEndToRequestAction
+-- 0x13105f0). Rewind half a tick to prevent cIdle.doUpdate (base game 0x9f2b4e8) from ending it early.
 function kit.hold_last_frame(p, seconds)
     local frame = p.layer:call(core.API.layer_frame)
     local back = math.min(frame, (seconds or 0) * 30)
@@ -761,14 +748,12 @@ function kit.hold_last_frame(p, seconds)
     return true
 end
 
--- What the game notes about the base layer's link motion.
 local function link_state(supporter)
     local work = supporter:call(API.connect):get_field("_LayerCoordinator"):call(API.layer_info, 0)
         :get_field("<LinkCtrlWork>k__BackingField")
     return work:get_type_definition():is_a("ace.cMotionConnectSupporter.cLinkControlWork") and work
 end
 
--- True while a link motion plays on the base layer, before the motion that was asked for.
 function kit.linking(p)
     return link_state(p.hunter:call(API.hunter_motion)):get_field("_LinkElement") ~= nil
 end
@@ -807,9 +792,7 @@ function kit.set_motion_after(p, id, from)
     end
 end
 
--- o: add (additive), moving (blend rate while moving), speed (how fast it gets there), forced (full blend from the
--- first frame), connect (connect data), start (start frame), observe (the game ends it when the base action
--- changes), special (blend rate while an idle variety motion plays)
+-- observe ends the layer on action change. special sets the blend during idle variations.
 function kit.sub_motion(p, sub, bank, motion, o)
     if not (core.API.layer and API.blend_mode and API.blend_rate and API.set_motion and API.watch_layers
         and API.watch_begin and API.watch_start and API.custom_start and API.activate and API.rates_new
@@ -912,7 +895,6 @@ function kit.sub_ensure(p, sub, bank, motion, add)
     end
 end
 
--- The sub layer plays this motion and has reached its end.
 function kit.sub_over(p, sub, bank, motion)
     local layer = kit.sub_layer(p, sub)
     return layer and layer:call(core.API.layer_bank) == bank and layer:call(core.API.layer_motion) == motion
@@ -936,9 +918,7 @@ function kit.sub_rate(p, sub, rate)
     end
 end
 
--- One update of an L3 + R3 press. The same as step_press, except that the report of a pair stays on
--- (cPlayerCommandChecker_2Trigger.success, beta 0x11525b0). Returns the command's Normal and Cancel result, and if it
--- is over.
+-- A paired press stays reported (cPlayerCommandChecker_2Trigger.success, beta 0x11525b0).
 local function step_toggle(press, section, reported)
     if press.section == 0 then
         return reported, false, reported
@@ -1073,9 +1053,8 @@ local function step_press(press, section, reported, waiting)
     return nil
 end
 
--- frame, timer, on: the beta's hunter flags WP_ON_SLINGER_SHOOT_DISABLE and WEAPON_MOVE_OFF_DISABLE, raised by a Boost
--- action or gesture for the frame after it starts (cBoostBase.doEnter, beta 0xdc2cb0). toggle, chord, slinger: this frame
--- the Boost on, the Boost Action chord or the drawn slinger hides the commands below it.
+-- WP_ON_SLINGER_SHOOT_DISABLE and WEAPON_MOVE_OFF_DISABLE apply on the next frame
+-- (cBoostBase.doEnter, beta 0xdc2cb0). Chord conflicts apply immediately.
 local masked = { frame = nil, timer = nil, from = nil, on = false, toggle = false, chord = false, pair = false,
     slinger = false }
 
@@ -1109,7 +1088,6 @@ local SHEATHED_DODGES = { -- out of the Special Sheathe
 
 local kind_sets = {}
 
--- "walk dodge" -> { walk = true, dodge = true }
 local function kind_set(text)
     if not kind_sets[text] then
         kind_sets[text] = {}
@@ -1140,18 +1118,7 @@ local NO_SHOT = {
     [core.enum("app.HunterDef.SLINGER_AMMO_TYPE", "EXEMOTE00_10")] = true,
 }
 
--- The parts that belong to one weapon. `wp` is its module table, `data` its data table, and
--- spec = {
---     tracks = fn(p) -> entry, cancel windows, flags of the current motion,
---     upper = { boost_on = id, ... }: upper body versions of the gesture motions, the full body ones are one id lower,
---     sounds = { boost_on = { frame, trigger id }, ... }: the gestures' sounds,
---     action = name of the weapon's Boost Action in its move table,
---     trigger = fn(p) -> true if the chord was used as a Boost Trigger (optional),
---     recovery = fn(p) -> true if the gesture may cut the current action short (optional),
---     hosted = fn(p) -> true once the motion of the hosted move plays,
---     after_trigger = fn(p) -> true while the current action follows its Boost Trigger, the beta's weapon flag
---         BOOST_PASSIVE_SUCCESS (optional),
--- }
+-- Each weapon supplies its gesture motions and handlers. after_trigger mirrors BOOST_PASSIVE_SUCCESS.
 function kit.new(wp, data, spec)
     local parts = {}
     local asked = {} -- by command: the last frame it was asked for
@@ -1331,7 +1298,6 @@ function kit.new(wp, data, spec)
             or kit.in_window(data.group_windows.open[p.bank], p.motion_id, p.frame)
     end
 
-    -- The same for its pre-cancel window, where a press is kept until the index opens.
     function parts.pre_open(p, cancel, flag)
         return kit.in_window(cancel, "Pre_" .. flag, p.frame)
             or kit.in_window(data.group_windows.pre[p.bank], p.motion_id, p.frame)
@@ -1391,7 +1357,6 @@ function kit.new(wp, data, spec)
         return taken
     end
 
-    -- True in the frame the chord or its key is reported, in any window.
     function parts.chord()
         return boost.available("BOOST")
             and (kit.press("BOOST_ACTION_SINGLE").reported == true or core.pressed("boost_action"))
@@ -1476,7 +1441,6 @@ function kit.new(wp, data, spec)
             and parts.open(p, cancel, "BoostAction")
     end
 
-    -- Boost Action from the current motion's windows. Returns true if it should start.
     function parts.boost_window(p, cancel, flags)
         -- Right after a draw there is no cancel window, only the draw motion's _WpOnBoostAction track, with ATTACK_00,
         -- ATTACK_SP_B and ATTACK_01 held, or the keyboard key.
@@ -1494,9 +1458,7 @@ function kit.new(wp, data, spec)
         return chord_taken(p, pre, open) and starts and boost.available("ACTION")
     end
 
-    -- The chord is first in the beta's conflict groups (updateCommand 0x54cc680): where the action has a row for it, it
-    -- drops the other presses on its buttons, also without enough gauge. Call it after boost_window. Returns true if it
-    -- did.
+    -- Process after boost_window. The chord suppresses lower commands even without gauge (updateCommand 0x54cc680).
     function parts.chord_first(p, cancel)
         local pre, open = action_windows(p, cancel)
         local near = pre or open or parts.on_action(p, table.unpack(STANCES))
@@ -1546,9 +1508,7 @@ function kit.new(wp, data, spec)
         return true
     end
 
-    -- Rows the beta's tables of the whetstone and of the Evasion Mantle's dodge have and the base game's lack. Each
-    -- returns the action it asks for, and what else the row does. `use`: the item request, `kind`: the type of an item
-    -- whose button was just pressed.
+    -- Extra rows for the whetstone and Evasion Mantle dodge. Each returns an action and any side effects.
     local late = {}
     local item = {} -- the press the judges keep while only the pre-cancel window is open
 
@@ -1672,8 +1632,7 @@ function kit.new(wp, data, spec)
         kinds[SHEATHED_DODGES[index] or -1] = "dodge"
     end
 
-    -- The script has asked for an action in this frame. The game's table runs after it, reads the same input, and the last
-    -- request wins, so its rows of these kinds are refused until the frame is over. All others come first, as in the beta.
+    -- Later requests overwrite earlier ones. Block lower-priority rows for this frame.
     function parts.claim(below)
         wp.asked = { frame = kit.frame, kinds = kind_set(below) }
     end
@@ -1736,9 +1695,8 @@ function kit.new(wp, data, spec)
         wp.pair_held = pair and (wp.pair_held or 0) + (p.seconds or 0) or nil -- seconds
     end
 
-    -- The Boost off gesture when Boost runs out (cBoostOffActionSet, beta 0x1059ca0). In Focus Mode the beta only
-    -- allows it over guards, whose table has cGuardStart there instead (Wp00Sub 0xb0917c), and that plays nothing
-    -- without Boost.
+    -- In Focus Mode, cBoostOffActionSet (beta 0x1059ca0) is limited to guards.
+    -- Wp00Sub 0xb0917c uses cGuardStart instead, which needs Boost.
     function parts.boost_over(p)
         local _, cancel = spec.tracks(p)
         local sub = sub_action(p)
@@ -1761,7 +1719,6 @@ function kit.new(wp, data, spec)
         wp.boosted = boost.active
     end
 
-    -- The gauge flashes if there is not enough for a Boost Action.
     function parts.ask()
         if parts.chord() then
             boost.input("ACTION")
@@ -1801,7 +1758,6 @@ function kit.new(wp, data, spec)
         wp.heard, wp.heard_at = sounds, math.max(p.frame, from)
     end
 
-    -- Category * 1000 + index of the root sub action of the current base action, or nil.
     local function root_sub(action)
         local root = action and action:get_field("_RootSubActionId")
         local id = root and root:get_field("_HasValue") == true and root:get_field("_Value")
@@ -1822,7 +1778,6 @@ function kit.new(wp, data, spec)
         return RIDE_ROWS[index] and ROOTS.ride[root_sub(base_action(p))] and "ride" or nil
     end
 
-    -- Two results: whether the window of those rows is open, and its pre-cancel window, which keeps a press.
     function parts.sheathed_window(p)
         local row = API.cancel_open and API.cancel_pre and parts.sheathed_row(p)
         if not row then
@@ -1963,9 +1918,7 @@ function kit.new(wp, data, spec)
         end
     end
 
-    -- Boost gestures with the weapon drawn. The upper body motion is on sub layer 0. The full body one (the motion
-    -- before it) is on sub layer 1 and only shows while standing. `from` is the frame to continue from after the
-    -- standing version.
+    -- Sub layer 0 plays the upper body. Layer 1 plays the preceding full-body motion while standing.
     function parts.gesture(p, name, from, requested)
         local upper = spec.upper[name]
         local m = data.motions[upper]
@@ -2015,7 +1968,6 @@ function kit.new(wp, data, spec)
         kit.sub_end(p, 1, data.bank, g.motion - 1)
     end
 
-    -- Frame of the gesture's upper body motion, nil while its layer does not play it.
     local function gesture_frame(p, g)
         local layer = kit.sub_layer(p, 0)
         return layer and layer:call(core.API.layer_bank) == data.bank and layer:call(core.API.layer_motion) == g.motion
@@ -2077,9 +2029,7 @@ function kit.new(wp, data, spec)
             kit.switch_on(true)
         end
 
-        -- While moving, the upper body layer fades out from the motion's _OverwriteMovingBlendRate_3 key. Standing
-        -- brings it back, and the gesture plays to its end (cHunterSubMotionWatcherCustomizer.updateMain). The full
-        -- body layer does the same by itself.
+        -- _OverwriteMovingBlendRate_3 fades the upper body while moving (cHunterSubMotionWatcherCustomizer.updateMain).
         local global, rule = global_param(), gesture_rule(p)
         local speed = global and global:get_field("_SubMotion_MovingBlendRateSpeed")
         local target = (m.fade and frame >= m.fade and rule and rule.moving) and 0 or 1
@@ -2106,9 +2056,8 @@ function kit.new(wp, data, spec)
         end
     end
 
-    -- The gestures end in their own update at the end of the motion (cBoostOnOffSubBase.doUpdate beta 0xe57ba1,
-    -- cBoostOn.doUpdate 0x60aca3b), and the sub table takes the next sub action in the frame after (cIsActionEnd). Call
-    -- it from the weapon's update.
+    -- cBoostOnOffSubBase.doUpdate (0xe57ba1) and cBoostOn.doUpdate (0x60aca3b) end the gesture.
+    -- cIsActionEnd advances the sub action on the next frame.
     function parts.gestures_end(p)
         local g, s = wp.gesture, wp.sheathed
         wp.ends_checked = kit.frame
@@ -2466,7 +2415,6 @@ local function drawn_slinger(p)
     end
 end
 
--- The weapon's rules for this frame. `decide`: the weapon's update.
 function kit.decide(decide, p, dt)
     presses.now, presses.next = presses.next, {}
     kit.entered, presses.entered = presses.entered, false
@@ -2559,9 +2507,8 @@ local function read_presses(controller)
     end
 end
 
--- The beta's key delays for the weapon in hand where they differ from the base game's: pad input in
--- cHunterExtendPlayer.systemInputSetting (beta 0xdb6b810), the merged mouse and keyboard input in
--- cPlayerCommandController.systemMergedInputSetting (0xaacef20). A key no rule sets keeps its delay, as in the beta.
+-- Pad delays come from cHunterExtendPlayer.systemInputSetting (beta 0xdb6b810).
+-- Mouse and keyboard use cPlayerCommandController.systemMergedInputSetting (0xaacef20).
 function kit.key_lags(p)
     local manager = sdk.get_managed_singleton("app.GameInputManager")
     local global, catalog = global_param()
@@ -2627,7 +2574,6 @@ function kit.key_lags(p)
     end
 end
 
--- Restores the keys' base game delays.
 function kit.restore_lags()
     for at, saved in pairs(lagged) do
         if not saved.wrote or math.abs(saved.key:read_float(LAG_TIME) - saved.wrote) < 0.0001 then
@@ -2640,11 +2586,8 @@ function kit.restore_lags()
     kit.boost_lag = nil
 end
 
--- The beta's lock-on (cMasterPlayerControllerEntity.updateCameraLock, beta 0x691df0): letting go of the held
--- CAMERA_LOCK_CHANGE toggles the lock-on, unless CAMERA_LOCK_RELEASE (a hold of BOOST_ONOFF_L) came on during the hold
--- or an event plays. The camera operator acts on it two updates later (0x55c210). The long hold that drops the target
--- needs two quest targets in preview, which the base game does not have (DISABLE_CAMERA_LOCK_TARGET_RELEASE,
--- cCameraLockTargetSelector.updatePreviewTarget 0x33c8c2).
+-- updateCameraLock (beta 0x691df0) toggles on release unless CAMERA_LOCK_RELEASE or an event intervened.
+-- The operator applies it two updates later (0x55c210). Quest preview gates long holds (0x33c8c2).
 local lock = { input = false, disabled = false, due = nil }
 local lock_operator, kept_target
 
@@ -2728,9 +2671,8 @@ local function no_sheathe(judge, work, kind)
         or now:call(API.bit_on, DASH_SHEATHES[2]) == true
 end
 
--- While the single Boost Action key is held the beta presses ATTACK_00, WEAPON_ON, ATTACK_01 and ATTACK_SP_B with it,
--- sheathed only in the draw window and with the Boost Action available (updateBoostActionInput, beta 0x129da0). Its
--- story flag 1217 counts as cleared. Not with a pad, nothing clears the keyboard input then.
+-- updateBoostActionInput (beta 0x129da0) applies the keyboard chord in the draw window while sheathed.
+-- The story flag 1217 is treated as cleared.
 local function boost_action_key(entity)
     local p = core.player
     local manager = sdk.get_managed_singleton("app.GameInputManager")
@@ -2769,7 +2711,6 @@ local function boost_action_key(entity)
     end
 end
 
--- One hook per method, for whichever weapon is in hand.
 function kit.install()
     if API.sheathe_judge and API.info_holder and API.forced_move and API.weapon_flag and API.work_context
         and API.command_result and API.held and API.bit_on and SHEATHE_REQUEST and HELD_R1 and DASH_SHEATHES[1]

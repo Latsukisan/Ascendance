@@ -293,9 +293,7 @@ local LANDING_SLASH = {
     cKijinJumpSlash3Land = { "cSlash3" },
 }
 
--- Attacks out of the end of the whetstone (beta table_7329c114): command, attack, attack in Focus Mode. The base game
--- only has dodging and moving there. `hides`: single presses the row's buttons replace. ATTACK_01_DELAY is ATTACK_01,
--- whose own name the Double Slash asks for in every frame. "step": see step_slash.
+-- Whetstone follow-ups in table_7329c114. ATTACK_01_DELAY shares the Double Slash button.
 local WHETSTONE = {
     { "ATTACK_SP_00", "cKijinStub", "cKijinStub", hides = kit.set("ATTACK_SP", "ATTACK_00") },
     { "AIM_SP_B", "cWeakHitStart", "cWeakHitStart" },
@@ -430,8 +428,7 @@ local function rotation_matrix(q)
     return m
 end
 
--- Peerless Multislash burst. Every monster the multislash hits gets a record: nearest joint, hit point in that
--- joint's space, effect angle. The finisher triggers one delayed slash per record.
+-- Store each target's hit point relative to the nearest joint for the delayed slash.
 local records, pending = {}, nil
 
 -- Flags of the object a hit struck (a word of the native GameObject). The game's hit handler only counts a hit with bit
@@ -613,9 +610,7 @@ local function sound_curves(p)
     end
 end
 
--- Filters and camera requests of the current move. The hunter's update empties the filter list when it starts (base
--- game 0x495a912) and applies it after the actions (0x495be7d), so they are added from the weapon's update in between.
--- Boost keep and what the rules left to the hunter's update are done here too, where the beta does them.
+-- Add filters after the hunter clears them and before motion evaluation (base game 0x495a912, 0x495be7d).
 local function requests(p)
     core.guard("sheathed gesture", wp03.parts.cut_sheathed, p)
     core.guard("gesture end", wp03.parts.gestures_end, p)
@@ -701,7 +696,6 @@ local function share_hits(p)
     sharing = blade:add_ref()
 end
 
--- Tracks of the current motion, from the beta bank or the base game's.
 local function tracks(p)
     if p.bank == data.bank then
         local m = data.motions[p.motion_id]
@@ -860,7 +854,6 @@ local function rush_move(args)
     sdk.set_native_field(args[3], VEC3, "z", sz * scale)
 end
 
--- The Follow-up Crescent dash goes to the monster whose attack was offset.
 local function dash_target(host)
     local target = host.target
     if target and WP.valid and target:call(WP.valid) == true then
@@ -913,7 +906,6 @@ local function stay_on_ground(p, host)
     end
 end
 
--- Height of the step the wall check found, or nil if the hunter cannot be lifted onto it.
 local function step_height(hunter)
     local wall = hunter:call(STEP.wall)
     if wall:call(STEP.hit) ~= true or hunter:call(STEP.checker):call(STEP.has_top) ~= true
@@ -1033,9 +1025,7 @@ local function reset_start_turns(p)
     end
 end
 
--- The carrier takes the root sub action and influence of the beta's action (data.sub_roots). `same`: the move starts on
--- the carrier the hunter is already on, a new action in the beta, whose start asks for the root at once
--- (HunterCharacter.doBaseActionEnter, beta 0x85d7e0).
+-- On a reused carrier, request the data.sub_roots root immediately (HunterCharacter.doBaseActionEnter 0x85d7e0).
 function wp03.sub_rules(p, key, name, same)
     local sub = (data.sub_roots or {})[name]
     local action = sub and core.action(p.hunter, key[1], key[2])
@@ -1253,7 +1243,6 @@ function take_over(p, host)
     end
 end
 
--- From the weapon's update, right after the actions: the carrier asked for in this frame has started.
 function arrive(p)
     local host = wp03.host
     local now = host and not host.applied and core.look(p)
@@ -1556,7 +1545,6 @@ local function first_phase(p)
     return seq ~= nil and WP.seq_phase ~= nil and seq:call(WP.seq_phase) == PHASE_1
 end
 
--- Action class by index, for one action category.
 local function classes_of(category)
     local classes = {}
 
@@ -1780,7 +1768,6 @@ local function stance_turn(p, host, flags, frame)
     end
 end
 
--- The beta's command table and action class rules that the base game's actions do not have.
 local function rules(p, dt)
     local host, press = wp03.host, wp03.press
     wp03.press = nil
@@ -1877,7 +1864,6 @@ local function rules(p, dt)
         end
 
         if kit.in_window(flags, "ActionFlag1", frame) then
-            -- for the root motion hook, which only needs the direction
             wp03.rush = kit.input_dir(p)
         end
 
@@ -2032,9 +2018,7 @@ local function rules(p, dt)
         end
 
         if name == "renzoku_finish" and p.motion_id == 22 and host.from and host.rate then
-            -- The turn phase slides the hunter back to where the finisher started, still facing along the dash. The
-            -- slide is scaled to the distance covered. At _ActionTrg2 a phantom warp does the rest (0.2 s) and the
-            -- hunter turns back to the original facing (0.4 s).
+            -- Scale the slide to the dash distance. _ActionTrg2 starts the return warp and restores facing.
             local way = core.position(p.hunter) - host.from
             way.y = 0
 
@@ -2253,11 +2237,7 @@ local function rules(p, dt)
         end
     end
 
-    -- Offset Slash while boosted:
-    -- * from Spirit Charge with stamina left: BOOST_TRIGGER or ATTACK_SP_01 in the window, or right after a Boost
-    --   Trigger
-    -- * from the boosted Foresight Whirl Slash: ATTACK_SP_01
-    -- * from the charge after the short motion: the buffered input, immediately
+    -- Spirit Charge accepts BOOST_TRIGGER or ATTACK_SP_01. Foresight Whirl Slash takes ATTACK_SP_01.
     local stamina = charging and WP.stamina and p.hunter:call(WP.stamina)
     local winded = stamina and WP.stamina_left and stamina:call(WP.stamina_left) <= 0
 
@@ -2289,9 +2269,7 @@ local function rules(p, dt)
         end
     end
 
-    -- Peerless Multislash: ATTACK_SP. From Spinning Crimson Slash it needs Boost. Not after an Offset Slash with a
-    -- clean offset, that one goes to the Follow-up Crescent Slash. The Spirit Charge version has to have offset
-    -- something.
+    -- A clean offset leads to Follow-up Crescent Slash. The Spirit Charge route requires an offset.
     if parts.taken(p, "ATTACK_SP", kit.window(cancel, "BOOST_RENZOKU_SLASH", frame)) then
         local allowed = name == "close_slash" or name == "close_hit"
             or (not host and parts.boost_row() and parts.on_action(p, "cRedKijinSlashFinal"))
@@ -2334,9 +2312,8 @@ local function rules(p, dt)
     end
 end
 
--- The multislash ends in its own update, at the end of its motion or at the _ActionTrg1 after a missed rush
--- (cBoostRenzokuSlash.doUpdate, beta 0x109efb6), and the table takes the finisher in the frame after
--- (cActionEndToRequestAction 0x13105f0).
+-- cBoostRenzokuSlash.doUpdate (0x109efb6) ends a missed rush at _ActionTrg1.
+-- cActionEndToRequestAction (0x13105f0) starts the finisher next frame.
 function updates.renzoku_end(p)
     local host = wp03.host
     if not host or host.name ~= "renzoku" or not host.applied or host.ended or p.bank ~= data.bank
@@ -2378,9 +2355,7 @@ function updates.slash_hit(p)
         and p.bank == data.bank and p.motion_id == host.motion and kit.in_window(flags, "ActionFlag1", p.frame)
 end
 
--- Focus Mode in the sheathing moves: the hunter turns toward the aim from AIM_TURN_START degrees off until it is
--- within AIM_TURN_STOP.
--- `turning` is nil, "L", "R" or "STOP". Returns "L" or "R" to start a turn, "KEEP", "STOP" or nil.
+-- Start turning at AIM_TURN_START and stop within AIM_TURN_STOP.
 local function aim_turn_state(p, turning)
     local context = WP.context and p.hunter:call(WP.context)
     local arg = context and WP.action_arg and context:call(WP.action_arg)
@@ -2495,8 +2470,7 @@ function updates.keep_boost(p)
     end
 end
 
--- Tracks that need Boost, on motions both games have (Crimson Slash II and III). The installed motion list has the same
--- speed keys behind filter 26, which nothing raises for this weapon. Raising it would apply them twice.
+-- Bracer effects on shared Crimson Slash motions.
 local function boosted_tracks(p)
     local boosted = boost.active and p.bank == data.main_bank and data.boosted[p.motion_id] or nil
     if boosted and boosted.when == "foresight"
@@ -2611,7 +2585,6 @@ function wp03.update(p, dt)
     update_burst(p, dt)
 end
 
--- Another weapon is in hand now.
 function wp03.leave()
     core.guard("start turn", reset_start_turns)
     wp03.rush, wp03.slide, wp03.back = nil, nil, nil
@@ -2712,7 +2685,6 @@ local function instant_hit(p, hit)
     iai_effect(p, hit.info)
 end
 
--- After the motions: what the beta reads from the motion's tracks in the same frame.
 function wp03.late(p)
     local entry = tracks(p)
     local slash = wp03.host
@@ -2808,8 +2780,6 @@ local function drop_charge_start(p)
     end
 end
 
--- Button guide. Returns the guide id to show instead of the carrier's, and optionally the id of a state on top of
--- it (a "program call", the way the game shows states of its own moves).
 wp03.guide_rules = data.guide
 wp03.guide_type = core.enum("app.ACTION_GUIDE_VIEW_PARAM_TYPE", "WP03")
 
@@ -2921,7 +2891,6 @@ function wp03.guide_id(p, category, index)
     return id, call
 end
 
--- Rows that only show with Boost on, or only in a Boost Trigger window.
 function wp03.guide_when(when)
     if when == "trigger" then
         return wp03.trigger_row == true
@@ -2929,7 +2898,6 @@ function wp03.guide_when(when)
 
     local boosted = boost.active and not wp03.trigger_row
 
-    -- base game row that a Boost row replaces
     if when == "noboost" then
         return not boosted
     end
@@ -2937,7 +2905,6 @@ function wp03.guide_when(when)
     return boosted
 end
 
--- Training area: the three Boost combos replace the game's own while Boost is on.
 wp03.combo_rules = data.combo and WP.combo_table and { table = WP.combo_table, rows = data.combo.rows }
 
 function wp03.combo_when()
@@ -2972,10 +2939,7 @@ local function stealth_attack(p, work)
     return not held and press_row:get_field("_IsOncePressedR2") == true and "cKijinSlash1" or nil
 end
 
--- Filters action requests from the game's command table.
--- * A row only the beta has was asked for in this frame: none of the rows after it.
--- * During a move, only what the beta's table allows from it goes through.
--- * At red some rows lead to another attack in the beta (beta_attack).
+-- Respect the beta's row order and substitute red-level follow-ups via beta_attack.
 local weapon_actions
 
 local function refuse(args, field)
@@ -3183,9 +3147,7 @@ function wp03.install()
             and not kit.not_ours(p, args[3])
     end
 
-    -- true if the row is run for the player's hunter in cIaiWpOff, the Special Sheathe and the moves on it. Their doUpdate
-    -- raises weapon flag WP03_IAI in the beta (0xe5c9b1), which stops the escape dodge (isEscapeDashCondition, 0x237554).
-    -- The base game has no such flag.
+    -- WP03_IAI (beta 0xe5c9b1) blocks the escape dodge in isEscapeDashCondition (0x237554).
     local function in_sheathe(args)
         local p, key = core.player, data.actions.cIaiWpOff
         return p ~= nil and p.weapon == TACHI and p.category == key[1] and p.index == key[2] and not kit.not_ours(p, args[3])

@@ -45,7 +45,6 @@ function core.save_config()
     json.dump_file(CONFIG, core.cfg)
 end
 
--- Logs each distinct error once.
 local reported = {}
 
 function core.fail(where, err)
@@ -58,7 +57,6 @@ function core.fail(where, err)
     log.error("[Ascendance] " .. text)
 end
 
--- Runs fn and logs its error instead of raising it.
 function core.guard(where, fn, ...)
     local ok, result = pcall(fn, ...)
     if not ok then
@@ -165,7 +163,6 @@ local API = core.api {
 
 core.API = API
 
--- Element of a screen by its path below a panel, or nil.
 function core.find_control(node, path)
     for name in path:gmatch("[^/]+") do
         node = node and node:call(API.gui_child, name)
@@ -246,7 +243,6 @@ local function concealed(p, flag)
     p.mute_weapon = p.mute_body or flag("WP_DRAW_OFF") or flag("WP_ALPHA_ZERO")
 end
 
--- State of the local hunter for this frame, or nil if there is none to control.
 function core.snapshot()
     local pm = sdk.get_managed_singleton("app.PlayerManager")
     local info = pm and pm:call(API.master)
@@ -320,10 +316,8 @@ function core.snapshot()
         camp = camp,
         training = fields ~= nil and API.stage ~= nil and TRAINING_AREA ~= nil
             and fields:call(API.stage) == TRAINING_AREA,
-        -- gauge and timer are paused
         rest = fainted or camp or travel or tent or flag("BONFIRE") or attr(ATTR_MOUNTED) or story_halt or event
             or dialogue,
-        -- Boost ends
         halt = fainted or camp or travel or tent or flag("UNDER_WATER") or flag("EX_FIELD") or cooking,
         event = event,
         health_left = health_left,
@@ -378,7 +372,6 @@ function core.look(p, to)
     return to
 end
 
--- After the game's update: the action, the motion and what hides the hunter, in the frame that will be drawn.
 function core.refresh(p)
     core.look(p, p)
 
@@ -480,7 +473,6 @@ function core.action(hunter, category, index)
     return controller and controller:call(API.get_action, action_id(category, index)) or nil
 end
 
--- Pad rumble by the guid of its preset.
 function core.vibrate(guid)
     local manager = sdk.get_managed_singleton("app.AppPadVibrationManager")
     if manager and API.vibration and guid then

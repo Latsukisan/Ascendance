@@ -81,13 +81,10 @@ function boost.setup(rules)
     boost.refused, boost.decided, boost.stocks = -1, -1, -1
 end
 
--- Switches to another weapon's rules. Gauge and timer carry over.
 function boost.use(rules)
     boost.rules = rules
 end
 
--- Resets the gauge to its initial value and ends Boost. The beta does this after a scene load and when entering or
--- leaving the training area.
 function boost.reset()
     if not boost.rules then
         return
@@ -161,7 +158,6 @@ function boost.available(usage)
         return false
     end
 
-    -- not during the cooldown
     return usage ~= "BOOST" or boost.interval < 0
 end
 
@@ -177,14 +173,12 @@ end
 
 local asked, due = {}, {} -- usages pressed in this frame and in the last
 
--- Flashes the gauge if there is not enough for the input. Call it on the press. The beta checks a frame's presses in the
--- next frame's status update and flashes in its late update (updateGlobalCommandCheck 0x2fc280,
--- lateUpdateGlobalCommandCheck 0x62dec0).
+-- Check presses on the next status update and flash in late update.
+-- Beta updateGlobalCommandCheck 0x2fc280, lateUpdateGlobalCommandCheck 0x62dec0.
 function boost.input(usage)
     asked[#asked + 1] = usage
 end
 
--- After the motions, once a frame.
 function boost.late()
     for _, usage in ipairs(due) do
         if boost.rules and boost.refused < 0 and boost.decided < 0 and boost.gauge < boost.cost(usage) then
@@ -431,7 +425,6 @@ local function event_started(actor)
     boost.request("BOOST_OFF")
 end
 
--- Hooks everything that fills the gauge: hits and wounds. `usable(p)` tells if the local hunter has Boost.
 function boost.install(usable)
     local function hunter()
         local p = core.player

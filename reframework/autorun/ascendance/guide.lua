@@ -23,7 +23,6 @@ local API = core.api {
     flag_off = { "app.HunterCharacter", "offHunterContinueFlag(app.HunterDef.CONTINUE_FLAG)" },
 }
 
--- The play guide of the menu: the left list has the categories, the other one the pages of a tab.
 local PLAY = core.api {
     tabs = { "app.GUI600200PartsContentsList", "setupCategory()" },
     page = { "app.GUI600200PartsContentsList", "updateListItem(System.Int32, via.gui.SelectItem, System.Int32)" },
@@ -113,8 +112,7 @@ local function sheathed(controller, info, sub)
     end
 end
 
--- The guide reads the id every frame, and every change adds a line to the training log. The carrier's id must never
--- show, so this uses the current action, not the snapshot.
+-- Read the live action. Even one frame of the carrier's id adds a training log entry.
 local function swap(controller, p, weapon)
     local hunter = p.hunter
     local info = hunter:call(API.info)
@@ -137,7 +135,6 @@ local function swap(controller, p, weapon)
             sub:call(API.sub_set, -1)
         end
 
-        -- overrides what the carrier requested
         controller:set_field("_ProgramCallActionGuideID", call or -1)
 
         if call then
@@ -169,7 +166,6 @@ local function number(x)
     return ok and type(value) == "number" and value or nil
 end
 
--- True if the view has exactly the row's pad keys, in order. Unused slots are ignored.
 local function same_keys(keys, wanted, invalid)
     if not keys then
         return false
@@ -218,8 +214,7 @@ local function hide(param, weapon, rules)
         end
     end
 
-    -- The training log takes a move's keys from the first row that leads to it, hidden or not. A row only loses its id
-    -- if another one for the same move is shown: a move without a row gets no line in the log.
+    -- The log takes the first matching id, even on a hidden row. Keep the id if no visible row can replace it.
     for _, view in ipairs(hidden) do
         if shown[view:get_field("ActionGuideID")] then
             view:set_field("ActionGuideID", -1)
@@ -334,7 +329,6 @@ function guide.light_rows(weapon_of)
     end)
 end
 
--- Labels of the play guide's Boost tabs.
 function guide.label_tabs(tabs)
     local list = sdk.find_type_definition("app.GUI600200PartsContentsList")
     local labels = list and list:get_field("_TabMsgs")
@@ -374,9 +368,7 @@ local function after(type_name, method, fn)
     end)
 end
 
--- The beta shows the pages it added in blue: their boxes, the dot of their tab and the name of their category.
--- new = { weapon = marks, general = marks }, marks = { pages, tabs, categories }, each a set of page ids. A tab or a
--- category is known by its first page.
+-- The first page identifies each tab and category. The beta marks new pages and their parents in blue.
 function guide.mark_new(new)
     if not (PLAY.tabs and PLAY.page and PLAY.category and PLAY.pattern and PLAY.dot_color) then
         return

@@ -126,10 +126,8 @@ end
 -- the beta action a hosted move stands for: its curves, the hunter, the game's action then and what its end adds
 local playing
 
--- Swing, gear and footstep sounds follow curves the game sets when an action starts (onBaseActionEnter) and clears
--- when it ends, adding the ones of its end (onBaseActionExit). A hosted move takes those of the beta's action, with
--- `curves` from data.sound_curves; nil gives the game's own back. `entered`: the game has just started the carrier,
--- so the action before it is the game's last one.
+-- Use the beta's swing, gear and footstep curves between onBaseActionEnter and onBaseActionExit.
+-- On carrier entry the engine already has the previous action's curves.
 function sound.curves(hunter, curves, entered)
     if not CURVES.controller or not CURVES.clear or not CURVES.set or not CURVES.set_end then
         return
