@@ -179,6 +179,78 @@ return {
       BOOST_RELEASE_NO_GAUGE = 2612939029,
       INVALID_BOOST = 2207361113,
     },
+    boost_rows = {
+      ["0:25895"] = true,
+      ["0:16062"] = true,
+      ["4:23571"] = true,
+      ["4:18262"] = true,
+      ["4:4084"] = false,
+      ["1:17223"] = true,
+      ["1:32659"] = false,
+    },
+    hold_key = {
+      [3] = true,
+      [0] = false,
+    },
+  },
+  guide = {
+    sheathed = {
+      [-84080592] = 25927,
+      [141303072] = 5438,
+      [527848704] = 20832,
+    },
+    replaced = 1857,
+    toggle = 16859,
+    toggle_rows = {
+      [25927] = true,
+      [5438] = true,
+      [20832] = true,
+    },
+    pad_invalid = -1,
+    conditional = {
+      [140756816] = {
+        {
+          transition = 15988,
+          when = "boost",
+          keys = {4},
+          input = 1,
+        },
+        {
+          transition = -863809600,
+          when = "noboost",
+          keys = {4},
+          input = 1,
+        },
+      },
+      [728858944] = {
+        {
+          transition = 14972,
+          when = "boost",
+          keys = {4},
+          input = 1,
+        },
+        {
+          transition = 1769377280,
+          when = "noboost",
+          keys = {4},
+          input = 1,
+        },
+      },
+      [1830906240] = {
+        {
+          transition = 15988,
+          when = "boost",
+          keys = {4},
+          input = 1,
+        },
+        {
+          transition = -863809600,
+          when = "noboost",
+          keys = {4},
+          input = 1,
+        },
+      },
+    },
   },
   play_guide = {
     tabs = {
@@ -243,6 +315,10 @@ return {
       {3952210911, 1292932641, 2337709468, 3982335394},
       {2023263314, 1146020379, 535295890, 314203118},
     },
+  },
+  pad_page = {
+    {3865181981, 1085607515, 4162004638, 998194697},
+    {2159358546, 1081344430, 1801648283, 2772032110},
   },
   hints = {
     hint_stocks = {

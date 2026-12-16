@@ -49,6 +49,8 @@
 * natives/STM/GameDesign/common/player/actionguide/actionguidedata_wp03.user.3
 * natives/STM/GameDesign/common/player/actionguide/actionguidedata_wp03combodetail.user.3
 * natives/STM/GameDesign/common/player/actionguide/actionguidedata_wp03name.user.3
+* natives/STM/GameDesign/common/player/actionguide/actionguidedatacommon.user.3
+* natives/STM/GameDesign/common/player/actionguide/actionguidenamedatacommon.user.3
 * natives/STM/GameDesign/common/weapontutorial.user.3
   natives/STM/GameDesign/gui/common/_prefab/actionguidancemovie/actionguidancemovie0096.pfb.18
   natives/STM/GameDesign/gui/common/_prefab/actionguidancemovie/actionguidancemovie0100.pfb.18
@@ -64,6 +66,7 @@
 * natives/STM/GameDesign/gui/common/_userdata/actionguidancemoviedata.user.3
 * natives/STM/GameDesign/gui/common/_userdata/actionguidancetexturedata.user.3
 * natives/STM/GameDesign/text/excel_action/actionguidedatanametext_wp03.msg.23
+* natives/STM/GameDesign/text/excel_action/actionguidedatanametextcommon.msg.23
   natives/STM/Motion/Gimmick/ItemModel/it5104_0000/it5104_0000.motbank.4
   natives/STM/Motion/Gimmick/ItemModel/it5104_0000/it5104_0000_0/it5104_0000_0.motlist.992
 * natives/STM/Sound/UserData/02_Container/Hunter/HunterWeapon_ContainerListData.user.3
@@ -101,8 +104,11 @@
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_iai_kijin_strong_success_mikiri.vsrc.21
 * natives/STM/gui/colorpreset.gcp.2
 * natives/STM/gui/ui010000/ui010000/ui010000.gui.850041
+* natives/STM/gui/ui020000/ui020000/ui020023.gui.850041
   natives/STM/gui/ui020000/ui025000/ui025000.gui.850041
+* natives/STM/gui/ui600000/ui600100/ui600101.gui.850041
 * natives/STM/gui/ui600000/ui600200/ui600200.gui.850041
+* natives/STM/gui/ui600000/ui600200/ui600201.gui.850041
   natives/STM/gui/ui_effect/eff010000/eff0100000_1.efx.5571972
 * natives/STM/gui/ui_font/ift_iconfont_00.ift.7
   natives/STM/gui/ui_material/ui020000/mat025000_0.mdf2.45
@@ -117,6 +123,7 @@
   natives/STM/gui/ui_movie/mov600000/mov_guidance/ogum0103.mov.1
   natives/STM/gui/ui_texture/tex010000/tex010000_1_IMLM4.tex.241106027
   natives/STM/gui/ui_texture/tex010000/tex010000_2_IMLM4.tex.241106027
+* natives/STM/gui/ui_texture/tex020000/tex020023_1_imlm4.tex.241106027
   natives/STM/gui/ui_texture/tex020000/tex025000_0_IMLM4.tex.241106027
   natives/STM/gui/ui_texture/tex020000/tex025000_MM0_IMLM4.tex.241106027
   natives/STM/gui/ui_texture/tex020000/tex025000_MM2_IMLM4.tex.241106027

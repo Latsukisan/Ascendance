@@ -33,11 +33,14 @@ for _, weapon in ipairs(weapons) do
 end
 
 core.guard("install", guide.install, weapon_of)
+core.guard("install", guide.light_rows, weapon_of)
 core.guard("install", guide.label_tabs, common.play_guide.tabs)
 core.guard("install", guide.mark_new, common.play_guide.new)
 core.guard("install", combo.install, weapon_of)
+core.guard("install", combo.install_log)
 core.guard("install", loading.install)
 core.guard("install", training.install)
+core.guard("install", hud.install)
 
 -- Requests all resources up front, so they are loaded by the time something needs them.
 local function preload()
@@ -153,6 +156,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
         core.poll_input()
         core.guard("command masks", kit.tick, p)
         core.guard("key delays", kit.key_lags, p)
+        core.guard("key icons", guide.bind_keys)
         core.guard("boost", boost.update, dt, p)
         p.clock = dt
         pending = { weapon = weapon, dt = p.seconds or dt } -- actions count the hunter's own time, hit stop included
@@ -185,6 +189,7 @@ re.on_pre_application_entry("LateUpdateBehavior", function()
     core.guard("sheathed gesture", weapon.parts.late_sheathed, p)
     core.guard("bracer", bracer.update, p)
     core.guard("effects", fx.update, late_dt)
+    core.guard("gauge flash", boost.late)
     core.guard("gauge", hud.update, late_dt, p)
 end)
 
@@ -283,8 +288,9 @@ re.on_draw_ui(function()
     end
 
     option("Enabled", "enabled")
-    option("Boost gauge HUD", "hud")
     number("Boost Bracer level", "bracer_level", 1, #boost.rules.levels)
+    choice("Boost Gauge", "hud_size", "Small", "Default", "Large", "Hidden")
+    choice("Boost Gauge Display", "hud_display", "Fixed", "Dynamic")
     choice("Evasion Input Settings for Weapons (Long Sword)", "evade_input", "Type 1", "Type 2")
 
     if imgui.tree_node("Bindings") then

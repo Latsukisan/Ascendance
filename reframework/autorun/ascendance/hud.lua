@@ -1,8 +1,7 @@
--- The Boost gauge: the beta's GUI asset (ui025000, converted for the base game), driven by its named parameters
--- like the beta's app.GUI025000 does.
 local core = require("ascendance.core")
 local boost = require("ascendance.boost")
 local spec = require("ascendance.data.common").hud
+local names = require("ascendance.data.common").pad_page -- texts of the controller page's rows
 
 local hud = { object = nil, gui = nil, holder = nil, failed = false, ready = false }
 
@@ -26,17 +25,55 @@ local API = core.api {
     get_string = { "via.gui.ParameterVariable", "get_ValueString()" },
     play_state = { "via.gui.Control", "get_PlayState()" },
     play_frame = { "via.gui.Control", "set_PlayFrame(System.Single)" },
+    frame = { "via.gui.Control", "get_PlayFrame()" },
+    finish = { "via.gui.Control", "get_StateFinishFrame()" },
+    common_state = { "via.gui.Control", "setCommonState(via.gui.CommonState)" },
     sound = { "app.HunterCharacter", "callSoundTrigger(System.UInt32)" },
     hud_on = { "app.cGUIHudDisplayControl", "get__VisibleHud()" },
     restricted = { "app.HunterCharacter", "checkMovementRetrictionAction()" },
     riding = { "app.HunterCharacter", "get_IsPorterRiding()" },
+    stand_state = { "app.CharacterBase", "get_StandState()" },
+    open_gui = { "ace.GUIManagerBase`2<app.GUIID.ID,app.GUIFunc.TYPE>", "isOpenGUI(app.GUIID.ID)" },
+    action_guide = { "app.GUIManager", "get_ActionGuide()" },
+    log_row = { "app.cGUIActionGuideController", "getActiomGuideLogViewParam(app.ACTION_GUIDE_PL_PARAM)" },
+    slider_open = { "app.cGUIActionGuideController", "get_IsOpenItemSlider()" },
+    slider_all_open = { "app.cGUIActionGuideController", "get_IsAllOpenItemSlider()" },
+    gauge_size = { "app.GaugeOpenManager", "updateIsOpenGauge(app.HunterCharacter)" },
+    set_scale = { "via.gui.TransformObject", "set_Scale(via.vec3)" },
+    setting = { "app.VariousDataManager", "get_Setting()" },
+    gui_data = { "app.user_data.VariousDataManagerSetting", "get_GUIVariousData()" },
+    size_table = { "app.user_data.GUIVariousData", "get_HudSizeTable()" },
+}
+
+local FADE_IN = core.enum("via.gui.CommonState", "FadeIn")
+local FADE_OUT = core.enum("via.gui.CommonState", "FadeOut")
+local CLOSE_DELAY = core.enum("app.GaugeOpenManager", "GAUGE_CLOSE_DELAY")
+local SHORTCUTS = core.enum("app.GUIID.ID", "UI020600") -- the radial shortcut menu
+local WALL = core.enum("app.CharacterDef.STAND_STATE", "WALL")
+local HIDDEN = core.enum("app.GUIHudDef.DISPLAY", "HIDDEN")
+local ELEMENTS = 0x20 -- first element of a managed array
+
+-- The beta raises BOOST_INPUT_KEY_UI_DISABLE in these, a flag the base game lacks.
+local SLINGER_PULL = {
+    ["app.PlayerCommonAction.cCatchSlingerGimmickPull"] = true,
+    ["app.PlayerCommonAction.cCatchSlingerGimmickPullEnd"] = true,
 }
 
 -- Whether the game shows its HUD (no menu, event or dialogue without HUD). The check only reads global state, so
--- any cGUIHudDisplayControl instance works.
+-- any cGUIHudDisplayControl instance works. The beta also closes the gauge for the radial shortcut menu and the fully
+-- open item bar (beta 0x1025c40).
 local control
 
 local function hud_on()
+    local manager = sdk.get_managed_singleton("app.GUIManager")
+    local guide = manager and API.action_guide and manager:call(API.action_guide)
+
+    if (manager and API.open_gui and SHORTCUTS and manager:call(API.open_gui, SHORTCUTS) == true)
+        or (guide and API.slider_open and API.slider_all_open and guide:call(API.slider_all_open) == true
+            and guide:call(API.slider_open) == true) then
+        return false
+    end
+
     if not API.hud_on then
         return true
     end
@@ -47,6 +84,45 @@ local function hud_on()
     end
 
     return not control or control:call(API.hud_on) ~= false
+end
+
+local function item_bar() -- whether it is open
+    local manager = sdk.get_managed_singleton("app.GUIManager")
+    local guide = manager and API.action_guide and manager:call(API.action_guide)
+    return guide ~= nil and API.slider_open ~= nil and guide:call(API.slider_open) == true
+end
+
+local ROW = sdk.find_type_definition("app.ACTION_GUIDE_PL_PARAM")
+    and sdk.find_type_definition("app.ACTION_GUIDE_VIEW_PARAM")
+
+-- The guide's current row: a program call before the action's own row (updateGaugeInfo, beta 0x16722b).
+local function guide_param()
+    local manager = ROW and sdk.get_managed_singleton("app.GUIManager")
+    local guide = manager and API.action_guide and manager:call(API.action_guide)
+    local param = guide and guide:get_field("_CurrentProgramCallActionGuideParam")
+
+    if not param or param:get_field("ActionGuideID") == -1 then
+        param = guide and guide:get_field("_CurrentActionGuideParam")
+    end
+
+    local id = param and param:get_field("ActionGuideID")
+    if type(id) ~= "number" or id == -1 then
+        return nil
+    end
+
+    return param, guide, id
+end
+
+-- The row as the gauge compares it: the weapon type + 1 when drawn, 0 sheathed.
+local function guide_row()
+    local param, _, id = guide_param()
+    if not param then
+        return nil
+    end
+
+    local weapon = param:get_field("WeaponType")
+    local weapon_on = param:get_field("IsWeaponOnAction") == true and type(weapon) == "number" and weapon < 14
+    return (weapon_on and weapon + 1 or 0) .. ":" .. id
 end
 
 -- The two key guides under the gauge. The icons are set directly: UVSequenceNo is the device's icon set,
@@ -68,16 +144,24 @@ local PAD = core.enum("ace.GUIDef.INPUT_DEVICE", "PAD")
 local KEYBOARD = core.enum("ace.GUIDef.INPUT_DEVICE", "KEYBOARD")
 local MOUSE = core.enum("ace.GUIDef.INPUT_DEVICE", "MOUSE")
 local NO_KEY = core.enum("app.PlayerKey.MKB", "INVALID")
-local GUIDE_ROOT = "RootWindow/PNL_All/PNL_Scale/PNL_Pat00/PNL_Guide/"
+local NO_BUTTON = core.enum("app.PlayerKey.PAD", "INVALID")
+local PAT00 = "RootWindow/PNL_All/PNL_Scale/PNL_Pat00/"
+local GUIDE_ROOT = PAT00 .. "PNL_Guide/"
 
 local GUIDES = {
     { -- Boost on
-        base = "PNL_Guide00/PNL_Guide00_LChange/", buttons = "PNL_GuideButtons00/", text = "PNL_Text00/txt_Text00",
-        slots = "PNL_ref_Key_S00 PNL_ref_Key_S01", plus = "PNL_ref_Key_S_add",
+        base = "PNL_Guide00/PNL_Guide00_LChange/",
+        buttons = "PNL_GuideButtons00/",
+        text = "PNL_Text00/txt_Text00",
+        slots = "PNL_ref_Key_S00 PNL_ref_Key_S01",
+        plus = "PNL_ref_Key_S_add",
     },
     { -- Boost Action: three pad buttons, or a single key
-        base = "PNL_Guide01/PNL_Guide01_LChange/", buttons = "PNL_GuideButtons02/", text = "PNL_Text01/txt_Text01",
-        slots = "PNL_ref_Key_S00 PNL_ref_Key_S01 PNL_ref_Key_S02", plus = "PNL_ref_Key_S_add PNL_ref_Key_S_add1",
+        base = "PNL_Guide01/PNL_Guide01_LChange/",
+        buttons = "PNL_GuideButtons02/",
+        text = "PNL_Text01/txt_Text01",
+        slots = "PNL_ref_Key_S00 PNL_ref_Key_S01 PNL_ref_Key_S02",
+        plus = "PNL_ref_Key_S_add PNL_ref_Key_S_add1",
     },
 }
 
@@ -86,11 +170,15 @@ local PAD_ICONS = {
     { 4096, core.enum("app.GUIIconPad.ICON", "L3") }, { 8192, core.enum("app.GUIIconPad.ICON", "R3") },
     { 256, core.enum("app.GUIIconPad.ICON", "L1") }, { 1024, core.enum("app.GUIIconPad.ICON", "R1") },
     { 512, core.enum("app.GUIIconPad.ICON", "L2") }, { 2048, core.enum("app.GUIIconPad.ICON", "R2") },
+    { 16, core.enum("app.GUIIconPad.ICON", "R_UP") }, { 32, core.enum("app.GUIIconPad.ICON", "R_DOWN") },
+    { 64, core.enum("app.GUIIconPad.ICON", "R_LEFT") }, { 128, core.enum("app.GUIIconPad.ICON", "R_RIGHT") },
+    { 1, core.enum("app.GUIIconPad.ICON", "AR_UP") }, { 2, core.enum("app.GUIIconPad.ICON", "AR_DOWN") },
+    { 4, core.enum("app.GUIIconPad.ICON", "AR_LEFT") }, { 8, core.enum("app.GUIIconPad.ICON", "AR_RIGHT") },
 }
 
 local ACTION_KEYS = { core.enum("app.PlayerKey.PAD", "ATTACK_SP_B"), core.enum("app.PlayerKey.PAD", "ATTACK_00"),
     core.enum("app.PlayerKey.PAD", "ATTACK_01") }
-local guides, guide_device, guide_time
+local guides
 
 local find = core.find_control
 
@@ -99,12 +187,20 @@ local function reveal(object, on)
     object:call(GUIDE.hidden, not on)
 end
 
-local function key_icon(code) -- letters and digits only
-    if code and ((code >= 0x41 and code <= 0x5A) or (code >= 0x30 and code <= 0x39)) then
-        local name = "KB_" .. string.char(code)
-        local field = sdk.find_type_definition("app.GUIIconMkb.ICON"):get_field(name)
-        return field and field:get_data(nil)
+-- The panels named in `names`, or nil if one is missing.
+local function panels(base, g, names)
+    local list = {}
+
+    for name in names:gmatch("%S+") do
+        local panel = find(base, g.buttons .. name)
+        if not panel then
+            return nil
+        end
+
+        list[#list + 1] = panel
     end
+
+    return list
 end
 
 local function resolve()
@@ -113,33 +209,57 @@ local function resolve()
 
     for i, g in ipairs(GUIDES) do
         local base = find(view, GUIDE_ROOT .. g.base)
-        local row = { slots = {}, plus = {}, text = base and find(base, g.text) }
-
-        for name in g.slots:gmatch("%S+") do
-            local panel = find(base, g.buttons .. name)
-            if not panel then
-                return nil
-            end
-
-            row.slots[#row.slots + 1] = panel
+        local text = base and find(base, g.text)
+        local slots = panels(base, g, g.slots)
+        local plus = slots and panels(base, g, g.plus)
+        if not plus then
+            return nil
         end
 
-        for name in g.plus:gmatch("%S+") do
-            local panel = find(base, g.buttons .. name)
-            if not panel then
-                return nil
-            end
-
-            row.plus[#row.plus + 1] = panel
-        end
-
-        out[i] = row
+        out[i] = { slots = slots, plus = plus, text = text }
     end
 
     return out
 end
 
-local function draw_guides()
+-- patterns[n] is the icon of panel n. The panel between two keys has a plus, an "or" and an arrow: only the plus is used.
+local function draw_keys(slots, plus, patterns, icons, held)
+    for n, panel in ipairs(slots) do
+        local pattern = patterns[n]
+        local on = pattern ~= nil and pattern >= 0
+        reveal(panel, on)
+        local texture = on and find(panel, "PNL_Icon00/tex_key00")
+        if texture then
+            texture:call(GUIDE.sequence, icons)
+            texture:call(GUIDE.pattern, pattern)
+        end
+
+        -- The held-key mark (type texture, pattern 4). In the beta only the Boost Action key of some weapons has it, the
+        -- pad buttons do not.
+        local mark = find(panel, "PNL_Icon00/tex_on00")
+        if mark then
+            local marked = on and held and n == 1
+            reveal(mark, marked)
+
+            if marked then
+                mark:call(GUIDE.pattern, 4)
+            end
+        end
+
+        if n > 1 and plus[n - 1] then
+            reveal(plus[n - 1], on)
+
+            for name, show in pairs({ tex_plus = true, txt_or = false, tex_twoway = false }) do
+                local part = on and find(plus[n - 1], "PNL_Icon00/" .. name)
+                if part then
+                    reveal(part, show)
+                end
+            end
+        end
+    end
+end
+
+local function draw_guides(weapon)
     local manager = sdk.get_managed_singleton("app.GUIManager")
     if not manager then
         return
@@ -148,14 +268,6 @@ local function draw_guides()
     -- a mouse click counts as keyboard, anything else as pad, including INVALID before the first input
     local device = manager:call(GUIDE.device)
     device = (device == KEYBOARD or device == MOUSE) and KEYBOARD or PAD
-    guide_time = (guide_time or 0) + 1
-
-    -- every second, in case the key config changed
-    if device == guide_device and guide_time < 60 then
-        return
-    end
-
-    guide_device, guide_time = device, 0
     local icons = manager:call(GUIDE.device_icons, device)
     local cfg, keys = core.cfg, { {}, {} }
 
@@ -171,45 +283,12 @@ local function draw_guides()
             keys[2][n] = func and manager:call(GUIDE.icon, device, manager:call(GUIDE.setting, func, NO_KEY))
         end
     else
-        keys[1][1] = key_icon(cfg.key_boost_toggle)
-        keys[2][1] = key_icon(cfg.key_boost_action)
+        -- the beta's Boost on keys here (MKB BOOST_ONOFF_L and R) have no binding, so it shows none
+        keys[2][1] = manager:call(GUIDE.icon, device, manager:call(GUIDE.setting, NO_BUTTON, core.KEY_ROW.action))
     end
 
     for i, row in ipairs(guides) do
-        for n, panel in ipairs(row.slots) do
-            local pattern = keys[i][n]
-            local on = pattern ~= nil and pattern >= 0
-            reveal(panel, on)
-            local texture = on and find(panel, "PNL_Icon00/tex_key00")
-            if texture then
-                texture:call(GUIDE.sequence, icons)
-                texture:call(GUIDE.pattern, pattern)
-            end
-
-            -- The mark for a held key (type texture, pattern 4). In the beta only the keyboard key of Boost Action
-            -- has it, the three pad buttons do not.
-            local mark = find(panel, "PNL_Icon00/tex_on00")
-            if mark then
-                local held = on and device ~= PAD and i == 2 and n == 1
-                reveal(mark, held)
-
-                if held then
-                    mark:call(GUIDE.pattern, 4)
-                end
-            end
-
-            local plus = n > 1 and row.plus[n - 1]
-            if plus then
-                reveal(plus, on)
-
-                for name, show in pairs({ tex_plus = true, txt_or = false, tex_twoway = false }) do
-                    local part = on and find(plus, "PNL_Icon00/" .. name)
-                    if part then
-                        reveal(part, show)
-                    end
-                end
-            end
-        end
+        draw_keys(row.slots, row.plus, keys[i], icons, device ~= PAD and i == 2 and spec.hold_key[weapon] == true)
 
         -- empty in the beta too
         if row.text and GUIDE.message then
@@ -220,13 +299,19 @@ end
 
 local params, sent, panels
 local gauge, timer -- displayed values, they move toward the real ones
-local mode, stock, open, linger, visible, smooth
+local mode, stock, opener, smooth
+local window, state, drawn -- the root window, the gauge's WAIT, OPEN, VISIBLE or CLOSE, whether its object is drawn
+local sized -- the size option last applied
+local seen -- the guide row the gauge compared last
 
+-- A new gauge fills from empty (weaponGUIHudAwake, beta 0x18cb390).
 local function reset()
     params, sent, panels = {}, {}, {}
-    gauge = { value = 0, from = 0, target = 0, time = 0, fresh = true }
-    timer = { value = 0, from = 0, target = 0, time = 0, fresh = true }
-    mode, stock, open, linger, visible, smooth = "ACTIVE", nil, false, 0, nil, 0.1 -- the layout starts small
+    gauge = { value = 0, from = 0, target = 0, time = 0 }
+    timer = { value = 0, from = 0, target = 0, time = 0 }
+    mode, stock, opener, smooth = nil, nil, nil, 0.1
+    window, state, drawn, sized = nil, "WAIT", true, nil
+    seen = nil
 end
 
 reset()
@@ -234,7 +319,7 @@ reset()
 function hud.destroy()
     local object = hud.object
     hud.object, hud.gui, hud.ready, hud.waited = nil, nil, false, nil
-    guides, guide_device, guide_time = nil, nil, nil
+    guides = nil
     reset()
 
     if object and API.destroy then
@@ -293,8 +378,8 @@ end
 -- same state does not play twice. The consume panel's path is a parameter of the asset.
 local PANEL = {
     State_DECIDE_INV = "PNL_ParamSetters/PNL_DECIDE_INV",
-    State_GaugeHeal = "RootWindow/PNL_All/PNL_Scale/PNL_Pat00/PNL_GaugeAll/PNL_GaugeMain/PNL_GaugeParts00/PNL_GaugeMain00/PNL_BoostHeal",
-    State_TimerHeal = "RootWindow/PNL_All/PNL_Scale/PNL_Pat00/PNL_Symbol/PNL_TimerHeal",
+    State_GaugeHeal = PAT00 .. "PNL_GaugeAll/PNL_GaugeMain/PNL_GaugeParts00/PNL_GaugeMain00/PNL_BoostHeal",
+    State_TimerHeal = PAT00 .. "PNL_Symbol/PNL_TimerHeal",
 }
 
 local function panel(name)
@@ -328,12 +413,17 @@ local function flash(name, value, idle)
     set("set_state", name, value, true)
 end
 
-local function ramp(r, target, dt)
-    if r.fresh then
-        r.value, r.from, r.target, r.fresh = target, target, target, false
-        return false
+-- FOCUS starts only from rest and UNFOCUS only from SELECT, where the asset goes when FOCUS is done. A change in
+-- between waits (gaugeStateUpdate beta 0xb5d50, updateGaugeInfo 0x166e9b).
+local function focus(name, on)
+    local target = panel(name)
+    local now = target and API.play_state and target:call(API.play_state)
+    if now == (on and "DEFAULT" or "SELECT") then
+        set("set_state", name, on and "FOCUS" or "UNFOCUS", true)
     end
+end
 
+local function ramp(r, target, dt)
     if target ~= r.target then
         r.from, r.target, r.time = r.value, target, 0
     end
@@ -351,11 +441,51 @@ local function sound(p, name)
     end
 end
 
+-- A fade is over once the root window's state has played to its finish frame, where the engine calls the window's
+-- StateFinished (beta 0x5363640) and GUIBase's handler sets the trigger (beta 0x1b40b60, base 0x59529c0).
+local function faded(name)
+    return window:call(API.play_state) ~= name or window:call(API.frame) >= window:call(API.finish)
+end
+
+-- The states of GUIBase.updateState (beta 0x56db800, base 0x5951a30): the root window fades in while OPEN and out while
+-- CLOSE, and the gauge updates only in VISIBLE, also in the frame it starts to close. A reopen waits for the fade-out.
+-- Call it every frame. Returns whether the gauge updates in this frame.
 local function show(on)
-    if visible ~= on then
-        hud.object:call(API.draw, on)
-        visible = on
+    local was = state
+    local readable = window and API.common_state and API.play_state and API.frame and API.finish
+
+    if not readable then
+        state = on and "VISIBLE" or "WAIT"
+    elseif state == "WAIT" and on then
+        window:call(API.common_state, FADE_IN)
+        state = "OPEN"
+    elseif state == "OPEN" and faded("FADE_IN") then
+        state = "VISIBLE"
+    elseif state == "CLOSE" and faded("FADE_OUT") then
+        state = "WAIT"
     end
+
+    if not on and (state == "OPEN" or state == "VISIBLE") then
+        window:call(API.common_state, FADE_OUT)
+        state = "CLOSE"
+    end
+
+    -- onHudVisible forgets the guide row (beta 0xafc9c10), so a Boost Action that still shows flashes again
+    if state == "VISIBLE" and was ~= "VISIBLE" then
+        seen = nil
+    end
+
+    local draw = state ~= "WAIT"
+    if draw ~= drawn then
+        hud.object:call(API.draw, draw)
+        drawn = draw
+    end
+
+    if not readable then
+        return on
+    end
+
+    return was == "VISIBLE"
 end
 
 function hud.hide()
@@ -364,7 +494,52 @@ function hud.hide()
     end
 end
 
-local function update(dt, p)
+-- A Boost that ends while the gauge still opens skips the release sound (updateGaugeInfo, beta 0x1670ce).
+local function starting()
+    local target = panel("State_GaugeMode")
+    return target and API.play_state and target:call(API.play_state) == "TOBOOST"
+end
+
+-- The player's HUD size option (cGUIHudDisplayManager.applySetting, beta 0x1073460).
+local function resize()
+    local size = core.cfg.hud_size
+    if size == sized or not API.set_scale or not API.setting or not API.gui_data or not API.size_table then
+        return
+    end
+
+    local scaled = find(hud.gui:call(API.view), "RootWindow/PNL_All/PNL_Scale")
+    local manager = sdk.get_managed_singleton("app.VariousDataManager")
+    local setting = scaled and manager and manager:call(API.setting)
+    local sizes = setting and setting:call(API.gui_data):call(API.size_table)
+
+    if sizes and size < sizes:get_size() then
+        local scale = sizes:read_float(ELEMENTS + 4 * size)
+        scaled:call(API.set_scale, Vector3f.new(scale, scale, 1.0))
+        sized = size
+    end
+end
+
+-- A Boost Action's row: marked in the Boost id list (isBoostConsumeAction, beta 0xafca210), and the row that led to it
+-- has the Boost Action keys (updateGaugeInfo, beta 0x1678f3).
+local function boost_action(row)
+    local param, guide = guide_param()
+    local view = spec.boost_rows[row] == true and param and API.log_row and guide:call(API.log_row, param)
+    local keys = view and view:get_field("PadKeys")
+
+    if not keys or keys:get_size() < #ACTION_KEYS then
+        return false
+    end
+
+    for i, key in ipairs(ACTION_KEYS) do
+        if keys:read_dword(ELEMENTS + 4 * (i - 1)) ~= key then
+            return false
+        end
+    end
+
+    return true
+end
+
+local function update(dt, p, row)
     local need, max = boost.need(), boost.max()
     set("set_float", "Gauge_Max", max)
     set("set_float", "Gauge_Threshold", need)
@@ -387,7 +562,7 @@ local function update(dt, p)
             mode = "BOOST"
             set("set_state", "State_GaugeMode", "TOBOOST", true)
         end
-    elseif mode == "BOOST" then
+    elseif mode == "BOOST" and not starting() then
         mode = "CHARGE"
         sound(p, current < need and "BOOST_RELEASE_NO_GAUGE" or "BOOST_RELEASE")
         set("set_state", "State_GaugeMode", "TOCHARGE", true)
@@ -408,48 +583,69 @@ local function update(dt, p)
 
     stock = math.floor(current / need)
 
-    -- Full size in combat, while boosting, with the item slider open, while carrying an egg, and for 5 seconds
-    -- after half combat. Small otherwise.
-    local ex = p.slider
+    -- CONSUME when the guide moves to the Boost Action's row (updateGaugeInfo, beta 0x16789c)
+    if row and row ~= seen then
+        seen = row
 
-    if linger > 0 then
-        linger, ex = linger - dt, true
+        if boost_action(row) then
+            flash("State_Consume", "CONSUME")
+        end
     end
 
-    if not p.combat and p.half_combat then
-        linger = 5
+    -- Full size in combat and while boosting. The game's own class adds the open item bar, an egg and the time after
+    -- half combat, and leaves them out once the quest is over.
+    if API.gauge_size then
+        opener = opener or sdk.create_instance("app.GaugeOpenManager"):add_ref()
+        opener:call(API.gauge_size, p.hunter)
+
+        if not p.combat and p.half_combat then
+            opener:set_field("_GaugeOpenTimer", CLOSE_DELAY)
+        end
+
+        focus("State_All", core.cfg.hud_display == 0 or boost.active or p.combat
+            or opener:get_field("_IsOpenGaugeEx") == true)
+        focus("State_L1ON", opener:get_field("_IsOpenGauge") == true)
     end
 
-    local want = boost.active or p.combat or ex
-    if want ~= open then
-        open = want
-        set("set_state", "State_All", want and "FOCUS" or "UNFOCUS", true)
-    end
-
-    set("set_state", "State_L1ON", p.slider and "FOCUS" or "UNFOCUS")
+    local bar = item_bar()
 
     if guides then
         local usable = boost.gauge >= need and not boost.active and not p.camp
         set("set_state", "State_Guide00", usable and "FADE_IN" or "FADE_OUT")
-        -- no Boost Action prompt while riding or when the hunter cannot act, e.g. knocked down
+        -- no Boost Action prompt while riding, when the hunter cannot act (e.g. knocked down), on a wall, or pulling
+        -- with the slinger (isBoostActionAvailable, beta 0x167f30)
+        local current = core.API.action_object and p.hunter:call(core.API.base_controller):call(core.API.action_object)
         local stuck = (API.restricted and p.hunter:call(API.restricted) == true)
             or (API.riding and p.hunter:call(API.riding) == true)
-        local action = boost.available("ACTION") and not p.camp and not p.slider and not stuck
+            or (API.stand_state and WALL and p.hunter:call(API.stand_state) == WALL)
+            or (current ~= nil and SLINGER_PULL[current:get_type_definition():get_full_name()] == true)
+        local action = boost.available("ACTION") and not p.camp and not bar and not stuck
         local was = sent.State_Guide01
 
         if not action then
             set("set_state", "State_Guide01", "FADE_OUT")
         elseif was ~= "FADE_IN" and was ~= "FADE_IN2" then
-            set("set_state", "State_Guide01", hud.slider and "FADE_IN2" or "FADE_IN") -- FADE_IN2 right after the slider closed
+            -- FADE_IN2 right after the item bar closed
+            set("set_state", "State_Guide01", hud.bar and "FADE_IN2" or "FADE_IN")
         end
 
-        core.guard("gauge guides", draw_guides)
+        core.guard("gauge guides", draw_guides, p.weapon)
     end
 
-    hud.slider = p.slider
+    hud.bar = bar
+end
 
+-- Gains and refusals reach the beta's gauge open or closed, the refusal with its sound (GUIManagerBase.updateOnceAction,
+-- beta 0x452a80).
+local function requests(p)
     for _, event in ipairs(boost.events) do
-        if event.kind == "gain" then
+        local kind = hud.ready and event.kind
+
+        if event.kind == "invalid" then
+            sound(p, "INVALID_BOOST")
+        end
+
+        if kind == "gain" then
             if event.gauge > 0 then
                 flash("State_GaugeHeal", "HEAL", true)
             end
@@ -457,23 +653,92 @@ local function update(dt, p)
             if event.timer > 0 then
                 flash("State_TimerHeal", "HEAL", true)
             end
-        elseif event.kind == "invalid" then
+        elseif kind == "invalid" then
             flash("State_DECIDE_INV", "DECIDE")
-            sound(p, "INVALID_BOOST")
-        elseif event.kind == "consume" then
-            flash("State_Consume", "CONSUME")
         end
     end
 end
 
+local PAGE = core.api {
+    awake = { "app.GUI600201", "guiAwake()" },
+    items = { "via.gui.FluentScrollGrid", "get_ItemInstTbl()" },
+    state = { "via.gui.Control", "set_PlayState(System.String)" },
+    text = { "via.gui.message", "get(System.Guid)" },
+}
+
+-- The beta's controller page of the menu has two more rows below the picture (GUI600201.setBoostGuideIcons 0xa6c7f10).
+local PAGE_ROWS = {
+    { state = "TWO_BTN", slots = "PNL_ref_Key_S00 PNL_ref_Key_S01", plus = "PNL_ref_Key_S_add_01" },
+    {
+        state = "THREE_BTN",
+        slots = "PNL_ref_Key_S00 PNL_ref_Key_S01 PNL_ref_Key_S02",
+        plus = "PNL_ref_Key_S_add_00 PNL_ref_Key_S_add_01",
+    },
+}
+
+local function controller_page(page)
+    local view = page:get_field("_Root")
+    local layout = view and find(view, "PNL_ParamSetters/PNL_Layout")
+    local list = view and find(view, "RootWindow/PNL_All/PNL_Group00/PNL_PadLists/FSG_PadList07")
+    local items = list and list:call(PAGE.items)
+    local manager = sdk.get_managed_singleton("app.GUIManager")
+    if not layout or not items or items:get_size() < #PAGE_ROWS or not manager then
+        return
+    end
+
+    local patterns = { { core.enum("app.GUIIconPad.ICON", "R3"), core.enum("app.GUIIconPad.ICON", "L3") }, {} }
+
+    for n, func in ipairs(ACTION_KEYS) do
+        patterns[2][n] = manager:call(GUIDE.icon, PAD, manager:call(GUIDE.setting, func, NO_KEY))
+    end
+
+    for i, row in ipairs(PAGE_ROWS) do
+        local item = items:get_element(i - 1)
+        local base, text = find(item, "PNL_BtnGuide"), find(item, "txt_String")
+        local g = { buttons = "" }
+        local slots, plus = panels(base, g, row.slots), panels(base, g, row.plus)
+        local guid = ValueType.new(sdk.find_type_definition("System.Guid"))
+
+        for k = 1, 4 do
+            guid:write_dword(4 * (k - 1), names[i][k])
+        end
+
+        base:call(PAGE.state, row.state)
+        draw_keys(slots, plus, patterns[i], manager:call(GUIDE.device_icons, PAD), false)
+        text:call(GUIDE.message, sdk.find_type_definition("via.gui.message"):get_method(PAGE.text):call(nil, guid))
+    end
+
+    layout:call(PAGE.state, "BOOST")
+end
+
+function hud.install()
+    local page
+
+    for _, needed in ipairs({ "awake", "items", "state", "text" }) do
+        if not PAGE[needed] then
+            return
+        end
+    end
+
+    sdk.hook(sdk.find_type_definition("app.GUI600201"):get_method(PAGE.awake), function(args)
+        page = args[2]
+    end, function(retval)
+
+        core.guard("controller page", controller_page, sdk.to_managed_object(page))
+        return retval
+    end)
+end
+
 function hud.update(dt, p)
-    if hud.failed or not core.cfg.hud or not boost.rules then
+    if hud.failed or core.cfg.hud_size == HIDDEN or not boost.rules then
+        hud.hide()
+        requests(p)
         boost.events = {}
         return
     end
 
     if hud.object and hud.object:call(API.valid) ~= true then
-        hud.object, hud.gui, hud.ready = nil, nil, false
+        hud.object, hud.gui, hud.ready, hud.waited = nil, nil, false, nil
         reset()
     end
 
@@ -505,11 +770,14 @@ function hud.update(dt, p)
         end
 
         hud.ready = true
+        window = GUIDE.child and find(hud.gui:call(API.view), "RootWindow")
         local time = variable("Time_Gauge")
         if time then
             smooth = math.max(time:call(API.get_float), 0.001)
         end
 
+        set("set_float", "Gauge_Current", 0)
+        set("set_uint", "Num_AddTimer", 0)
         set("set_state", "State_Guide00", "FADE_OUT")
         set("set_state", "State_Guide01", "FADE_OUT")
         local complete = GUIDE.child and GUIDE.visible and GUIDE.hidden and GUIDE.sequence and GUIDE.pattern
@@ -517,14 +785,14 @@ function hud.update(dt, p)
         guides = complete and core.guard("gauge guides", resolve) or nil
     end
 
-    local on = hud_on()
-    show(on)
+    core.guard("gauge size", resize)
+    local row = core.guard("gauge guide row", guide_row)
 
-    -- only while the HUD is up
-    if on then
-        update(dt, p)
+    if show(hud_on()) then
+        update(dt, p, row)
     end
 
+    requests(p)
     boost.events = {}
 end
 

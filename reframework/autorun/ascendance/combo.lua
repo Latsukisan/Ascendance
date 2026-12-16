@@ -1,5 +1,3 @@
--- Recommended combos in the training area. The beta shows three Boost combos while Boost is on, so this points the
--- three combo rows to the added Boost rows, and back when Boost ends.
 local core = require("ascendance.core")
 
 local combo = {}
@@ -75,8 +73,9 @@ function combo.install(weapon_of)
     end
 
     sdk.hook(gui:get_method(API.display), function(args)
-        local p = core.player
-        local weapon = p and weapon_of(p)
+        -- with the mod off there is no core.player, and the game's own rows have to come back
+        local p = core.cfg.enabled and core.player or { weapon = sdk.to_int64(args[3]) & 0xFFFFFFFF }
+        local weapon = weapon_of(p)
         local rules = weapon and weapon.combo_rules
         if not rules or broken[p.weapon] or sdk.to_int64(args[3]) & 0xFFFFFFFF ~= p.weapon then
             return
@@ -95,8 +94,117 @@ function combo.install(weapon_of)
             end
 
             shown[p.weapon] = want
-            sdk.to_managed_object(args[2]):set_field("_ComboLastDispWeaponType", -1) -- forces the screen to rebuild its lines
+            -- forces the screen to rebuild its lines
+            sdk.to_managed_object(args[2]):set_field("_ComboLastDispWeaponType", -1)
         end)
+    end)
+end
+
+local LOG = core.api {
+    update = { "app.cGUI600100ActionLogParts", "onUpdate()" },
+    release = { "app.cGUI600100ActionLogParts", "partsRelease()" },
+    add = { "app.cGUI600100ActionLogParts", "duplicateLogParts(app.ACTION_GUIDE_VIEW_PARAM, System.Boolean)" },
+    full = { "app.cGUI600100ActionLogParts", "checkOverflowNextParts()" },
+    count = { "System.Collections.Generic.List`1<app.cGUI600100ActionLogParts.cGUIActionGuideLogParts>",
+        "get_Count()" },
+    item = { "System.Collections.Generic.List`1<app.cGUI600100ActionLogParts.cGUIActionGuideLogParts>",
+        "get_Item(System.Int32)" },
+    device = { "app.GUIManager", "get_LastInputDeviceIgnoreMouseMove()" },
+    guide = { "app.GUIManager", "get_ActionGuide()" },
+    drop = { "app.cGUIActionGuideController", "firstRemoveActionGuideLog()" },
+    lit = { "app.cGUI600100ActionLogParts.cGUIActionGuideLogParts", "setIsActive(System.Boolean)" },
+    look = { "via.gui.Control", "get_PlayState()" },
+}
+
+local PAD = core.enum("ace.GUIDef.INPUT_DEVICE", "PAD")
+local SLIDE = core.enum("app.cGUI600100ActionLogParts.STATE", "SLIDE")
+local with_pad -- whether the lines of the training log show pad buttons
+
+-- The base game keeps the icons a line was made with. The beta makes the lines again when the player changes between pad
+-- and keyboard, one fewer if they no longer fit (cGUI600100ActionLogParts.partsInputUpdate, 0xc6f3510).
+local function refresh_log(log)
+    local manager = sdk.get_managed_singleton("app.GUIManager")
+    local pad = manager and manager:call(LOG.device) == PAD
+    if manager == nil or pad == with_pad or log:get_field("_CurrentState") >= SLIDE then
+        return
+    end
+
+    local lines, params, looks = log:get_field("_ActionGuideLogParts"), {}, {}
+
+    for i = 0, with_pad ~= nil and lines:call(LOG.count) - 1 or -1 do
+        local line = lines:call(LOG.item, i)
+        local back = line:get_field("_BackGround")
+        params[#params + 1] = line:get_field("_ActionGuideViewParam"):add_ref()
+
+        if back then
+            looks[back:call(LOG.look) or ""] = true
+        end
+    end
+
+    with_pad = pad
+
+    if #params == 0 then
+        return
+    end
+
+    local request = log:get_field("_CurrentLogRequestParam")
+    local probe = sdk.create_instance("app.ACTION_GUIDE_LOG_REQUEST_PARAM"):add_ref()
+    local first = 1
+    log:call(LOG.release)
+    log:set_field("_CurrentLogRequestParam", probe)
+
+    for _, param in ipairs(params) do
+        probe:set_field("ActionGuideLogViewParam", param)
+
+        if log:call(LOG.full) == true then
+            first = 2
+            break
+        end
+
+        log:call(LOG.add, param, true)
+    end
+
+    log:set_field("_CurrentLogRequestParam", request)
+
+    if first == 2 then
+        log:call(LOG.release)
+        manager:call(LOG.guide):call(LOG.drop)
+
+        for i = first, #params do
+            log:call(LOG.add, params[i], true)
+        end
+    end
+
+    -- The last line added is lit. The beta keeps it lit only if a line was lit before (0xc6f384c).
+    lines = log:get_field("_ActionGuideLogParts")
+    local count = lines and lines:call(LOG.count) or 0
+    local last = count > 0 and lines:call(LOG.item, count - 1) or nil
+    local back = last and last:get_field("_BackGround")
+
+    if back and not looks[back:call(LOG.look) or ""] then
+        last:call(LOG.lit, false)
+    end
+
+    for _, param in ipairs(params) do
+        param:release()
+    end
+end
+
+function combo.install_log()
+    if not sdk.find_type_definition("app.cGUI600100ActionLogParts.cGUIActionGuideLogParts") then
+        return
+    end
+
+    for _, needed in ipairs({ "update", "release", "add", "full", "count", "item", "device", "guide", "drop", "lit", "look" }) do
+        if not LOG[needed] then
+            return
+        end
+    end
+
+    sdk.hook(sdk.find_type_definition("app.cGUI600100ActionLogParts"):get_method(LOG.update), function(args)
+        if core.cfg.enabled then
+            core.guard("training log", refresh_log, sdk.to_managed_object(args[2]))
+        end
     end)
 end
 

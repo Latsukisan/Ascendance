@@ -1,6 +1,6 @@
--- Button guide and the training area's action log. A beta move runs on a base game action that has its own guide
--- id, so the id is replaced while the move plays. Rows that need Boost are hidden without it.
 local core = require("ascendance.core")
+local boost = require("ascendance.boost")
+local common = require("ascendance.data.common").guide
 
 local guide = {}
 
@@ -13,10 +13,14 @@ local API = core.api {
     prev_set = { "app.HunterCharacter.cPrevActionInfo", "set_ActionGuideID(System.Int32)" },
     sub_get = { "app.HunterCharacter.cCurSubActionInfo", "get_ActionGuideID()" },
     sub_set = { "app.HunterCharacter.cCurSubActionInfo", "set_ActionGuideID(System.Int32)" },
+    get_id = { "app.HunterCharacter.cCurActionInfo", "get_ActionGuideID()" },
     set_id = { "app.HunterCharacter.cCurActionInfo", "set_ActionGuideID(System.Int32)" },
     own_id = { "app.cHunterBaseActionBase", "get_ActionGuideID()" },
     action = { "ace.cActionController", "get_CurrentAction()" },
+    lit = { "app.GUI020014", "isSelectActionGuide(app.ACTION_GUIDE_PL_PARAM, app.ACTION_GUIDE_VIEW_PARAM)" },
     play_guide_tab = { "app.GUI600200PartsContentsList", "setupTab(System.Int32, System.Int32)" },
+    action_exit = { "app.HunterCharacter", "doBaseActionExit(ace.ACTION_ID, System.Boolean)" },
+    flag_off = { "app.HunterCharacter", "offHunterContinueFlag(app.HunterDef.CONTINUE_FLAG)" },
 }
 
 -- The play guide of the menu: the left list has the categories, the other one the pages of a tab.
@@ -37,14 +41,77 @@ local PLAY = core.api {
 }
 
 local WEAPON_PAGES = core.enum("app.GUI600200.MODE", "WEAPON")
+local USE_PREV = core.enum("app.HunterDef.CONTINUE_FLAG", "USE_PREV_ACTION_GUIDE_ID")
 local YELLOW = core.enum("app.cGUIDotTab.DotColorType", "YELLOW")
 local BLUE = core.enum("app.cGUIDotTab.DotColorType", "BLUE")
 
+-- The mouse and keyboard keys of the player's functions, and the game's list of all keys.
+local KEYS = core.api {
+    rows = { "ace.user_data.GameKeyDefinition", "get_Values()" },
+    keys = { "ace.user_data.GameKeyDefinition.cData", "get_Key()" },
+    all = { "app.user_data.GameInputManagerSetting", "get_RawKeyDefinitonMkb()" },
+    all_keys = { "ace.user_data.RawKeyDefinition", "get_Values()" },
+}
+
+local COMMON = core.enum("app.ACTION_GUIDE_VIEW_PARAM_TYPE", "COMMON")
 local GUID_SIZE = 16
 local ARRAY_DATA = 0x20 -- offset of the first element in a managed array
 
 local swapped -- address of the action whose guide id was replaced
 local covered -- the sub action's own guide id, put back afterwards
+local hunter_out -- the player's hunter while one of its actions ends
+
+-- Puts the player's Boost keys into the spare rows (core.KEY_ROW). Resetting the key settings empties them.
+function guide.bind_keys()
+    local inputs = sdk.get_managed_singleton("app.GameInputManager")
+    local functions = inputs and inputs:get_field("_UserMkbPlayerGameKeyDefData")
+    local rows = functions and KEYS.rows and KEYS.keys and functions:call(KEYS.rows)
+    local setting = inputs and KEYS.all and KEYS.all_keys and inputs:get_field("_Setting")
+    local all = setting and setting:call(KEYS.all):call(KEYS.all_keys)
+
+    if not rows or not all or rows:call("get_Count") <= core.KEY_ROW.toggle then
+        return
+    end
+
+    local cfg = core.cfg
+    local from = sdk.find_type_definition("ace.user_data.RawKeyDefinition.cData"):get_field("_InstanceGuid")
+        :get_offset_from_base()
+
+    local wanted = {
+        [core.KEY_ROW.action] = { cfg.key_boost_action, cfg.key_boost_action_2 },
+        [core.KEY_ROW.toggle] = { cfg.key_boost_toggle, cfg.key_boost_toggle_2 },
+    }
+
+    for index, names in pairs(wanted) do
+        local keys = rows:call("get_Item", index):call(KEYS.keys)
+
+        for slot, name in ipairs(names) do
+            local number = name and core.mouse_keys()[name]
+            local key = number and all:get_element(number)
+            local to = ARRAY_DATA + (slot - 1) * GUID_SIZE
+
+            for k = 0, GUID_SIZE - 4, 4 do
+                local value = key and key:read_dword(from + k) or 0
+                if keys:read_dword(to + k) ~= value then
+                    keys:write_dword(to + k, value)
+                end
+            end
+        end
+    end
+end
+
+-- With enough gauge the beta's guide of a sheathed hunter has a row for Boost in place of crouching
+-- (cHunterExtendPlayer.updateActionGuide, beta 0x1c196e0).
+local function sheathed(controller, info, sub)
+    local state = API.get_id and common.sheathed[info:call(API.get_id)]
+    local called = controller:get_field("_ProgramCallActionGuideID")
+
+    if state and (called == -1 or called == common.replaced) and boost.available("BOOST")
+        and (not sub or sub:call(API.sub_get) == -1) then
+        controller:set_field("_ProgramCallActionGuideID", state)
+        controller:set_field("_RequestGuideIDType", COMMON)
+    end
+end
 
 -- The guide reads the id every frame, and every change adds a line to the training log. The carrier's id must never
 -- show, so this uses the current action, not the snapshot.
@@ -62,7 +129,7 @@ local function swap(controller, p, weapon)
         info:call(API.set_id, want)
         local previous = API.prev_info and API.prev_set and hunter:call(API.prev_info)
         if previous then
-            previous:call(API.prev_set, want)
+            previous:call(API.prev_set, weapon.guide_prev and weapon.guide_prev() or want)
         end
 
         if sub and sub:call(API.sub_get) ~= -1 then
@@ -88,6 +155,8 @@ local function swap(controller, p, weapon)
         end
 
         swapped, covered = nil, nil
+    else
+        sheathed(controller, info, sub)
     end
 end
 
@@ -131,6 +200,8 @@ end
 local function hide(param, weapon, rules)
     local rows = param and rules.conditional[param:get_field("ActionGuideID")]
     local views = rows and param:get_field("TransitionActionParams")
+    local hidden, shown = {}, {}
+
     for i = 0, views and views:get_size() - 1 or -1 do
         local view = views:get_element(i)
         for _, row in ipairs(view and rows or {}) do
@@ -138,7 +209,36 @@ local function hide(param, weapon, rules)
                 and same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid)
                 and same_press(view, row.input) then
                 view:set_field("ViewType", 0) -- only hidden for this frame, the game refills it
+                hidden[#hidden + 1] = view
             end
+        end
+
+        if view and number(view:get_field("ViewType")) ~= 0 then
+            shown[view:get_field("ActionGuideID")] = true
+        end
+    end
+
+    -- The training log takes a move's keys from the first row that leads to it, hidden or not. A row only loses its id
+    -- if another one for the same move is shown: a move without a row gets no line in the log.
+    for _, view in ipairs(hidden) do
+        if shown[view:get_field("ActionGuideID")] then
+            view:set_field("ActionGuideID", -1)
+        end
+    end
+end
+
+-- The base game turns the pad keys of a row without a keyboard key into keyboard keys. The Boost row has the key of
+-- Boost on there, which no base game function stands for.
+local function toggle_keys(param)
+    local views = param and common.toggle_rows[param:get_field("ActionGuideID")]
+        and param:get_field("TransitionActionParams")
+
+    for i = 0, views and views:get_size() - 1 or -1 do
+        local view = views:get_element(i)
+        local keys = view and view:get_field("ActionGuideID") == common.toggle and view:get_field("MkbKeys")
+
+        for k = 0, keys and keys:get_size() - 1 or -1 do
+            keys:write_dword(ARRAY_DATA + 4 * k, k == 0 and core.KEY_ROW.toggle or 0xFFFFFFFF)
         end
     end
 end
@@ -164,17 +264,74 @@ function guide.install(weapon_of)
 
     hook(API.update, swap)
 
+    -- The beta turns the use-previous-id flags off when an action ends, right after it becomes the previous action
+    -- (doBaseActionExit, beta 0x8503e2 to 0x85041c). The base game keeps the flag to the end of the frame.
+    if API.action_exit and API.flag_off and USE_PREV then
+        sdk.hook(sdk.find_type_definition("app.HunterCharacter"):get_method(API.action_exit), function(args)
+            local p = core.cfg.enabled and core.player
+            hunter_out = p and weapon_of(p) and sdk.to_managed_object(args[2]):get_address() == p.hunter:get_address()
+                and p.hunter or nil
+        end, function(retval)
+
+            if hunter_out then
+                core.guard("previous guide id", function()
+                    hunter_out:call(API.flag_off, USE_PREV)
+                end)
+
+                hunter_out = nil
+            end
+
+            return retval
+        end)
+    end
+
     if API.view and shapes then
         hook(API.view, function(object, _, weapon)
-            local rules = weapon.guide_when and weapon.guide_rules
-            if not rules then
+            toggle_keys(object:get_field("_CurrentProgramCallActionGuideParam"))
+
+            if not weapon.guide_when or not weapon.guide_rules then
                 return
             end
 
-            hide(object:get_field("_CurrentActionGuideParam"), weapon, rules)
-            hide(object:get_field("_CurrentProgramCallActionGuideParam"), weapon, rules)
+            local function hide_rows(param)
+                local drawn = param and param:get_field("IsWeaponOnAction")
+                hide(param, weapon, drawn == false and common or weapon.guide_rules)
+            end
+
+            hide_rows(object:get_field("_CurrentActionGuideParam"))
+            hide_rows(object:get_field("_CurrentProgramCallActionGuideParam"))
         end)
     end
+end
+
+-- The guide asks for each row whether it belongs to the current action.
+function guide.light_rows(weapon_of)
+    if not API.lit then
+        return
+    end
+
+    local current, row
+
+    sdk.hook(sdk.find_type_definition("app.GUI020014"):get_method(API.lit), function(args)
+        current, row = args[3], args[4]
+    end, function(retval)
+
+        local p = core.cfg.enabled and core.player
+        local weapon = p and weapon_of(p)
+        local lit = weapon and weapon.guide_lit
+        if not lit or sdk.to_int64(retval) & 1 == 1 then
+            return retval
+        end
+
+        local yes = core.guard("guide rows", function()
+            local view, param = sdk.to_managed_object(row), sdk.to_managed_object(current)
+            local ids = view and param and lit[view:get_field("ActionGuideID")]
+            return ids and param:get_field("IsWeaponOnAction") == true and param:get_field("WeaponType") == p.weapon
+                and ids[param:get_field("ActionGuideID")] == true
+        end)
+
+        return yes and sdk.to_ptr(1) or retval
+    end)
 end
 
 -- Labels of the play guide's Boost tabs.

@@ -4,7 +4,9 @@ local CONFIG = "ascendance.json"
 
 local DEFAULTS = {
     enabled = true,
-    hud = true,
+    -- options of the beta's menus, as the number the game stores
+    hud_size = 1, -- Boost Gauge: small, default, large, hidden (app.GUIHudDef.DISPLAY)
+    hud_display = 1, -- Boost Gauge Display: fixed, dynamic
     evade_input = 0, -- Evasion Input Settings for Weapons: type 1, type 2
     hint_stocks_shown = 0,
     hint_boosted_shown = 0,
@@ -22,6 +24,10 @@ core.defaults = DEFAULTS
 
 function core.load_config()
     local cfg = json.load_file(CONFIG) or {}
+
+    if cfg.hud == false and cfg.hud_size == nil then -- options of older versions, here and below
+        cfg.hud_size = 3
+    end
 
     for k, v in pairs(DEFAULTS) do
         if k:find("^key_") and type(cfg[k]) == "number" then
