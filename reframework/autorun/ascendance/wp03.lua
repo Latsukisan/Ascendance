@@ -236,6 +236,7 @@ local PHASE_3 = core.enum("app.HunterDef.ACTION_PHASE", "PHASE_3")
 local FROM_BACK = core.enum("app.HunterDef.BTABLE_COMMAND_FLAG", "SMASH_SMALL_STAND_FROM_BACK")
 local DOWN_SLOT = core.enum("app.motion_track.WpCancelBase.COMMON", "DOWN_TO_ATTACK")
 local CHARGE_LOOP = 0x14119 -- cKijinCharge's loop (20/281)
+local CHARGE_TURN = core.enum("app.Wp03Action.cKijinCharge.PHASE", "TURN")
 -- delayed slash shell per spirit level (updateIaiDelayHit, beta 0xa2ca61)
 local INSTANT_SHELL = { [8] = 25, [9] = 26, [10] = 27 }
 local IAI_HELD = 3 -- not a real cIaiWpOff phase, so its update only runs the timer
@@ -619,11 +620,20 @@ local function requests(p)
     core.guard("move sound curves", sound_curves, p)
     local host = wp03.host
 
-    -- the beta's action keeps Boost from its own first update (take_over), not while it is still asked for
-    local now = host and host.move.keep == true and host.applied and core.look(p)
+    local now = host and host.applied and core.look(p)
 
     if now and now.category == host.action[1] and now.index == host.action[2] then
-        boost.hold(0)
+        if host.move.keep == true then
+            boost.hold(0)
+        end
+
+        -- cBoostAction.doUpdate (beta 0x5f98ff4) drains stamina from the first update, even at rest.
+        if host.name == "boost_action" and WP.stamina and WP.use_stamina then
+            local stamina = p.hunter:call(WP.stamina)
+            if stamina then
+                stamina:call(WP.use_stamina, STANCE_STAMINA)
+            end
+        end
     end
 
     core.guard("boost keep", updates.keep_boost, core.look(p))
@@ -1775,13 +1785,9 @@ local function stance_input(p, host, dt, cancel, flags)
     kit.armor(p)
     local ours = p.bank == data.bank -- not in the frame the start motion is set
     local phase2 = ours and kit.phase_reached(data.motions[p.motion_id], "PHASE_2", frame)
-    local stamina = WP.stamina and WP.use_stamina and p.hunter:call(WP.stamina)
-    if stamina then
-        stamina:call(WP.use_stamina, STANCE_STAMINA)
-
-        if phase2 and WP.stamina_left and stamina:call(WP.stamina_left) <= 0 then
-            return wp03.start(p, "finish", p.motion_id, FROM_STANCE)
-        end
+    local stamina = phase2 and WP.stamina and p.hunter:call(WP.stamina)
+    if stamina and WP.stamina_left and stamina:call(WP.stamina_left) <= 0 then
+        return wp03.start(p, "finish", p.motion_id, FROM_STANCE)
     end
 
     -- the stick steers the dash and turns the standing hunter
@@ -2570,7 +2576,9 @@ function wp03.update(p, dt)
         loop.tries = loop.tries - 1
 
         if parts.on_action(p, "cKijinCharge") then
-            if p.bank << 12 | p.motion_id ~= CHARGE_LOOP and not motions.linking(p) then
+            local action = current_action(p)
+            if action and action:get_field("_Phase") ~= CHARGE_TURN
+                and p.bank << 12 | p.motion_id ~= CHARGE_LOOP and not motions.linking(p) then
                 motions.set_after(p, CHARGE_LOOP, loop.from) -- the start motion won
             end
 
@@ -2608,6 +2616,7 @@ end
 function wp03.leave()
     core.guard("start turn", reset_start_turns)
     wp03.rush, wp03.slide, wp03.back = nil, nil, nil
+    wp03.charge_loop, wp03.quick_charge, wp03.short_until = nil, nil, nil
     wp03.host, wp03.gesture, wp03.sheathed, wp03.ready, wp03.curves = nil, nil, nil, false, nil
     wp03.boost_press, wp03.refused, wp03.kept = nil, false, {}
 
@@ -2767,10 +2776,15 @@ local function charge_entered(p, _, before)
     p.handling:call(WP.set_combo_lv, before)
 end
 
--- After the short red Foresight the charge starts in its loop with speed type 3. The loop motion is set on the next
--- update, because doEnter's own motion wins over one set in the hook.
+-- cKijinCharge.doEnter checks the aim turn before starting the loop (beta 0x5fba557).
 local function quick_charge_entered(p, action, before)
     p.handling:call(WP.set_combo_lv, before)
+    wp03.charge_loop = nil
+
+    if action:get_field("_Phase") == CHARGE_TURN then
+        return
+    end
+
     action:set_field("_Phase", 1)
     -- doEnter just set the start motion, so put the loop over it. The next update checks that it stayed.
     local from = { id = data.bank << 12 | MIKIRI_SHORT, frame = p.motion_id == MIKIRI_SHORT and p.frame or 0.0 }

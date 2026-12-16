@@ -25,6 +25,9 @@ wp00.sounds = {
 local WP = core.api {
     update = { "app.cHunterWp00Handling", "doUpdate()" },
     just_timing = { "app.cHunterWp00Handling", "isJustChargeTiming()" },
+    hunter_motion = { "app.HunterCharacter", "get_HunterMot()" },
+    base_seq = { "app.HunterCharacter.cMotionSupporter", "get_BaseBasicMotionSeq()" },
+    action_flag1 = { "app.motion_track.HunterBasic", "get_ActionFlag1()" },
     charge_enter = { "app.Wp00Action.cChargeBase", "doEnter()" },
     slash_enter = { "app.Wp00Action.cParrySlash", "doEnter()" },
     set_lean = { "app.cHunterWp00Handling", "set_ChargeTurnDeg(System.Nullable`1<System.Single>)" },
@@ -157,6 +160,7 @@ local HELD_R2 = core.enum("app.PlayerCommand.TYPE", "KEEP_ATTACK_SP")
 local HELD_TRIANGLE = core.enum("app.PlayerCommand.TYPE", "KEEP_ATTACK_00")
 local HELD_CIRCLE = core.enum("app.PlayerCommand.TYPE", "KEEP_ATTACK_01")
 local AIMED_R1 = core.enum("app.PlayerCommand.TYPE", "AIM_SP_B")
+local WALK = core.enum("app.PlayerCommand.TYPE", "WALK")
 
 -- guide ids of the Focus Strike from the draw, and its keys in the beta: R2, R1, the draw button and a fourth, Circle
 local GUIDE_STRIKE = core.enum("app.ActionGuideID.WP00_Fixed", "WP00_PENETRATE_SLASH")
@@ -1230,6 +1234,12 @@ local function raise_flags(p, wp)
     if name == "leap" and host.turning and WP.on_character and NO_ROOT_TURN then
         p.hunter:call(WP.on_character, NO_ROOT_TURN)
     elseif name == "walk_charge" and not host.stopped then
+        -- cMoveParryChargeBase.doUpdate (beta 0x6071422) charges stamina on the same ticks as STAMINA_STOP.
+        local stamina = WP.stamina and p.hunter:call(WP.stamina)
+        if stamina and WP.use_stamina then
+            stamina:call(WP.use_stamina, WALK_STAMINA)
+        end
+
         status(STAMINA_STOP)
     elseif name == "walk_slash" and WP.on_flag and DISABLE_AIM_TURN and kit.steering(p) then
         p.hunter:call(WP.on_flag, DISABLE_AIM_TURN)
@@ -1482,14 +1492,29 @@ function RULES.spin(p, host, dt, flags)
     end
 end
 
-function RULES.walk_charge(p, host, dt, flags, cancel)
-    local walking = p.bank == data.bank and p.motion_id == 3
-    local moving = walking or (p.bank == data.bank and p.motion_id == 4)
-    local stamina = WP.stamina and p.hunter:call(WP.stamina)
+local function command_bits(p)
+    local context = WP.context and p.hunter:call(WP.context)
+    local result = context and context:call(WP.command_result)
+    return result and result:get_field("_CommandResultKeep"), result and result:get_field("_CommandResultNormal")
+end
 
-    if not host.stopped and stamina and WP.use_stamina then
-        stamina:call(WP.use_stamina, WALK_STAMINA)
+local function bit_on(bits, command)
+    return command ~= nil and bits:call(WP.bit_on, command) == true
+end
+
+-- Wp00.table_8c22b0b9 (0x5bd7ab5) checks stamina and WALK only during WP00_PARRY_MOVING.
+local function stop_walk(p)
+    local stamina = WP.stamina and p.hunter:call(WP.stamina)
+    if stamina and WP.stamina_left and stamina:call(WP.stamina_left) <= 0 then
+        return true
     end
+
+    local _, now = command_bits(p)
+    return now and not bit_on(now, WALK)
+end
+
+function RULES.walk_charge(p, host, dt, flags, cancel)
+    local moving = p.bank == data.bank and (p.motion_id == 3 or p.motion_id == 4)
 
     if moving and kit.phase_now(data.motions[p.motion_id], p.frame) == "PHASE_2" then
         kit.steer(p, data.charge.walk_turn * dt)
@@ -1500,9 +1525,7 @@ function RULES.walk_charge(p, host, dt, flags, cancel)
         return wp00.start(p, boost.active and "offset" or "walk_slash")
     end
 
-    -- the walk stops with the stick or the stamina, where the walk raised WP00_PARRY_MOVING in the frame before
-    if not host.stopped and host.moving
-        and (not kit.steering(p) or (stamina and WP.stamina_left and stamina:call(WP.stamina_left) <= 0)) then
+    if not host.stopped and host.moving and stop_walk(p) then
         local action = action_of(p, "cParryCharge")
         host.stopped = true
         core.guard("sub action", wp00.sub_rules, p, host, "walk_stop", true)
@@ -1684,16 +1707,6 @@ local function leap_allowed(p)
     end
 
     return wp00.class ~= "cAttackToWalk" or (KEEPS_ROWS[wp00.from] == true and wp00.left ~= "leap")
-end
-
-local function command_bits(p)
-    local context = WP.context and p.hunter:call(WP.context)
-    local result = context and context:call(WP.command_result)
-    return result and result:get_field("_CommandResultKeep"), result and result:get_field("_CommandResultNormal")
-end
-
-local function bit_on(bits, command)
-    return command ~= nil and bits:call(WP.bit_on, command) == true
 end
 
 -- WP00_WPON_TO_PARRY_SLASH latches on _ActionFlag2 (cWpOn.doUpdate 0x787de05, cWpMoveOn 0xfa7beb).
@@ -1956,13 +1969,13 @@ local function hold_boost(p)
     end
 end
 
--- The walking charge raises WP00_PARRY_MOVING in its _ActionFlag1 (cMoveParryChargeBase.doUpdate, beta 0x60714c0), and
--- the table reads it in the next frame.
+-- cMoveParryChargeBase.doUpdate (0x60714c0) latches _ActionFlag1 for the next command update.
 local function walk_update(p)
     local host = wp00.move == "walk_charge" and wp00.host
-    if host then
-        local _, _, flags = tracks(p)
-        host.moving = p.bank == data.bank and p.motion_id == 3 and kit.in_window(flags, "ActionFlag1", p.frame)
+    if host and not host.stopped then
+        local motion = p.hunter:call(WP.hunter_motion)
+        local seq = motion and motion:call(WP.base_seq)
+        host.moving = seq and seq:call(WP.action_flag1) == true
     end
 end
 
