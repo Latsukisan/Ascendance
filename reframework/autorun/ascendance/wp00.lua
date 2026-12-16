@@ -2005,14 +2005,14 @@ local function before_update(p, wp)
     end
 
     core.guard("boost keep", hold_boost, p)
+
+    -- Flag 319 selects the guide row before R1 can activate Boost (cGuardReaction_Block, beta 0xceeabf).
+    wp00.trigger_row = not boost.active and HINTED[wp00.class] == true and boost.gauge >= boost.need()
     core.guard("power clash", clash, p)
     core.guard("draw", draw_update, p, fresh)
     core.guard("walking charge", walk_update, p)
     core.guard("boost updates", kit.updated, "actions")
 
-    -- Set only here, before R1 is read: in the frame R1 turns Boost on, the guide still has the rows from before it, and
-    -- the training log takes the next move's keys from them.
-    wp00.trigger_row = not boost.active and HINTED[wp00.class] == true and boost.gauge >= boost.need()
     core.guard("boost trigger", wp00.pull, p, parts.trigger_input())
     core.guard("true charge", true_charge_update, p)
     core.guard("strong charge", strong_charge, p)
