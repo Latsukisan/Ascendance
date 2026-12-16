@@ -143,7 +143,7 @@ re.on_pre_application_entry("UpdateBehavior", function()
             end
 
             if bracer.object then
-                bracer.destroy()
+                bracer.destroy(p and p.hunter)
             end
 
             return
@@ -187,6 +187,7 @@ re.on_pre_application_entry("LateUpdateBehavior", function()
     core.guard("late update", weapon.late, p, late_dt)
     core.guard("late gesture", weapon.parts.late_gesture, p)
     core.guard("sheathed gesture", weapon.parts.late_sheathed, p)
+    core.guard("wing", bracer.late, p, weapon.parts.entry(p))
     core.guard("bracer", bracer.update, p)
     core.guard("effects", fx.update, late_dt)
     core.guard("gauge flash", boost.late)

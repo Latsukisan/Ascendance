@@ -473,6 +473,17 @@ function kit.filter(p, number, only)
     end
 end
 
+-- WpCommon_MotSeqFilter.BoostEnabled of the beta, drawn or sheathed (applyMotionFilter, beta 0x19286f)
+kit.BOOSTED = 26
+
+function kit.boost_filters(p)
+    if boost.active then
+        for page = 0, 2 do
+            kit.filter(p, kit.BOOSTED, page)
+        end
+    end
+end
+
 -- Page and number of a motion sequence filter by its static id, e.g. ("app.Wp00_MotSeqFilter", "ChargeLv3").
 function kit.find_filter(owner, name)
     local type = sdk.find_type_definition(owner)

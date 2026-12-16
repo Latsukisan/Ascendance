@@ -11,7 +11,6 @@ local DEFAULTS = {
     hint_stocks_shown = 0,
     hint_boosted_shown = 0,
     bracer_level = 1, -- the beta reads this from the equipped bracer
-    bracer_style = 0,                   -- GauntletDef parts type: 0 mini model, 1 old model, 2 empty
     pad_boost_toggle = 4096 + 8192, -- L3 + R3, as in the beta
     -- names of ace.ACE_MKB_KEY.INDEX, each with a second key
     key_boost_toggle = "G",
@@ -239,6 +238,15 @@ function core.delta_time()
     return type(game) == "number" and game or math.min(dt, 0.1)
 end
 
+-- What hides the hunter. With `mute_body` or `mute_weapon` the game plays no effects on the body or the weapon
+-- (playBodyEffect 0x45ccd20 and playWpEffect 0x45d4040 in the base game).
+local function concealed(p, flag)
+    p.hidden = flag("DRAW_OFF") or flag("DRAW_OFF_DIALOGUE") or flag("ALPHA_ZERO")
+    p.grill = flag("BONFIRE")
+    p.mute_body = p.hidden or flag("DISABLE_CALL_EFFECT")
+    p.mute_weapon = p.mute_body or flag("WP_DRAW_OFF") or flag("WP_ALPHA_ZERO")
+end
+
 -- State of the local hunter for this frame, or nil if there is none to control.
 function core.snapshot()
     local pm = sdk.get_managed_singleton("app.PlayerManager")
@@ -344,6 +352,7 @@ function core.snapshot()
         paused = pm:get_field("_IsCurrentFramePause") == true,
     }
 
+    concealed(p, flag)
     core.player = p
     return p
 end
@@ -378,6 +387,7 @@ function core.refresh(p)
         return FLAG[name] ~= nil and p.hunter:call(API.continue_flag, FLAG[name]) == true
     end
 
+    concealed(p, flag)
 end
 
 -- Quaternions are { x, y, z, w }. product(a, b) applies b first.

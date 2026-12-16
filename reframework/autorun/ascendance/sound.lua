@@ -1,5 +1,3 @@
--- Loads the beta's sound trigger lists into the hunter's sound container, once per hunter.
--- HunterCharacter.callSoundTrigger and the motions' sound tracks use that container.
 local core = require("ascendance.core")
 local hud = require("ascendance.data.common").hud
 
@@ -14,6 +12,10 @@ local API = core.api {
     id = { "soundlib.SoundTriggerInfo", "get_TriggerId()" },
     load = { "soundlib.SoundContainer", "dynamicLoadContainerList(soundlib.SoundContainableUserData)" },
     call = { "app.HunterCharacter", "callSoundTrigger(System.UInt32)" },
+    call_at = { "soundlib.SoundContainer", "trigger(System.UInt32, via.vec3, via.GameObject, System.UInt32, "
+        .. "via.simplewwise.CallbackType, System.Action`1<soundlib.SoundManager.RequestInfo>, "
+        .. "System.Action`1<soundlib.SoundManager.RequestInfo>, System.Action`1<soundlib.SoundManager.RequestInfo>, "
+        .. "System.Action`1<soundlib.SoundManager.RequestInfo>)" },
     banks = { "soundlib.SoundContainer", "get_BankResourceList()" },
     bank_path = { "via.simplewwise.BankResourceHolder", "get_ResourcePath()" },
     junction = { "soundlib.SoundContainer",
@@ -21,6 +23,13 @@ local API = core.api {
     parameters = { "soundlib.SoundSubManager`1<soundlib.SoundGameParameterManager>", "get_Instance()" },
     set_parameter = { "soundlib.SoundGameParameterManager",
         "setRtpcValue(System.UInt64, System.UInt32, System.Single, System.Boolean, System.Single, System.Boolean)" },
+}
+
+local CURVES = core.api {
+    controller = { "app.SoundActionSequenceBase`1<app.SoundUserCurveController>", "get_BaseActionUserCurveController()" },
+    clear = { "app.SoundUserCurveController", "clearCurrentData()" },
+    set = { "app.SoundUserCurveController", "setUserCurve(app.snd_user_data.UserCurveResourceInfo)" },
+    set_end = { "app.SoundUserCurveController", "setUserCurve(via.timeline.UserCurveResourceHolder)" },
 }
 
 local PARAMETERS = "soundlib.SoundSubManager`1<soundlib.SoundGameParameterManager>"
@@ -49,6 +58,123 @@ function sound.parameter(id, value, seconds, after)
     end
 end
 
+local function item(list, index)
+    return list and index >= 0 and index < list:get_size() and list:get_element(index) or nil
+end
+
+local PAIR = "app.snd_user_data.ActionUserCurvePair"
+local CONDITION = "app.snd_user_data.SoundActionUserCurveCondition"
+
+-- The conditions of an action's row, `category` and `index` as in its ACTION_ID.
+local function conditions_of(lists, category, index)
+    local pair = item(item(lists, category), index)
+    return pair and pair:get_type_definition():is_a(PAIR) and pair:get_field("_UserCurveConditionList") or nil
+end
+
+local function infos_of(condition)
+    return condition and condition:get_type_definition():is_a(CONDITION) and condition:get_field("_UserCurveInfoList")
+        or nil
+end
+
+local function curve_lists(hunter)
+    local object = API.object and API.component and hunter:call(API.object)
+    local sequence = object and object:call(API.component, sdk.typeof("app.SoundActionSequence"))
+    local controller = sequence and sequence:call(CURVES.controller)
+    local lists = controller and sequence:get_field("_BaseActionUserCurvePairList")
+    return sequence, controller, lists
+end
+
+-- The curves of a base game action from the loaded lists: { own = { resource infos }, ending = { holders } }.
+local function row(lists, id)
+    local conditions = id and conditions_of(lists, id:get_field("_Category"), id:get_field("_Index"))
+    local out = { own = {}, ending = {} }
+
+    for c = 0, conditions and conditions:get_size() - 1 or -1 do
+        local infos = infos_of(conditions:get_element(c))
+        for i = 0, infos and infos:get_size() - 1 or -1 do
+            local info = infos:get_element(i)
+
+            for key, field in pairs({ own = "_UserCurveResourceInfoList", ending = "_OnEndUserCurveList" }) do
+                local list = info:get_field(field)
+                for r = 0, list and list:get_size() - 1 or -1 do
+                    table.insert(out[key], list:get_element(r))
+                end
+            end
+        end
+    end
+
+    return out
+end
+
+-- The objects at the places of data.sound_curves: { category, action, condition, info, curve }.
+local function at(lists, places, field)
+    local out = {}
+
+    for _, place in ipairs(places) do
+        local condition = item(conditions_of(lists, place[1], place[2]), place[3])
+        local info = item(infos_of(condition), place[4])
+        local curve = info and item(info:get_field(field), place[5])
+
+        if curve then
+            out[#out + 1] = curve
+        end
+    end
+
+    return out
+end
+
+-- the beta action a hosted move stands for: its curves, the hunter, the game's action then and what its end adds
+local playing
+
+-- Swing, gear and footstep sounds follow curves the game sets when an action starts (onBaseActionEnter) and clears
+-- when it ends, adding the ones of its end (onBaseActionExit). A hosted move takes those of the beta's action, with
+-- `curves` from data.sound_curves; nil gives the game's own back. `entered`: the game has just started the carrier,
+-- so the action before it is the game's last one.
+function sound.curves(hunter, curves, entered)
+    if not CURVES.controller or not CURVES.clear or not CURVES.set or not CURVES.set_end then
+        return
+    end
+
+    local sequence, controller, lists = curve_lists(hunter)
+    if not lists then
+        return
+    end
+
+    local now = sequence:get_field("_BaseCurrentAction")
+    local key = now and now:get_field("_Category") * 100000 + now:get_field("_Index")
+    local before = playing and core.same(playing.hunter, hunter) and playing or nil
+
+    if not curves and not before then
+        return
+    end
+
+    local ending
+
+    if before then
+        ending = at(lists, before.curves.ending, "_OnEndUserCurveList")
+    else
+        ending = row(lists, sequence:get_field(entered and "_BasePrevAction" or "_BaseCurrentAction")).ending
+    end
+
+    -- The game has changed its action since. If neither end adds a curve, it has done the same as the beta.
+    if not curves and before.key ~= key and #ending == 0 and #before.carrier == 0 then
+        playing = nil
+        return
+    end
+
+    controller:call(CURVES.clear)
+
+    for _, holder in ipairs(ending) do
+        controller:call(CURVES.set_end, holder)
+    end
+
+    for _, info in ipairs(curves and at(lists, curves.own, "_UserCurveResourceInfoList") or row(lists, now).own) do
+        controller:call(CURVES.set, info)
+    end
+
+    playing = curves and { curves = curves, key = key, hunter = hunter, carrier = row(lists, now).ending } or nil
+end
+
 -- With `junction`, the container's junction list picks the variant from the state set by the motion's
 -- SoundJunctionTracks. Without it, this is HunterCharacter.callSoundTrigger.
 function sound.trigger(hunter, id, junction)
@@ -63,6 +189,15 @@ function sound.trigger(hunter, id, junction)
 
     if API.call then
         hunter:call(API.call, id)
+    end
+end
+
+-- The same from a fixed point in the world.
+function sound.trigger_at(hunter, id, position)
+    local object = API.call_at and API.object and API.component and hunter:call(API.object)
+    local container = object and object:call(API.component, sdk.typeof("soundlib.SoundContainer"))
+    if container then
+        container:call(API.call_at, id, position, object, 0, 1, nil, nil, nil, nil) -- 1: CallbackType.EndOfEvent
     end
 end
 
@@ -119,8 +254,6 @@ function sound.update(p, weapon)
         return
     end
 
-    sound.checked, sound.weapon = p.hunter, weapon
-
     if not API.component or not API.lists or not API.triggers or not API.id or not API.load then
         return
     end
@@ -130,6 +263,7 @@ function sound.update(p, weapon)
         return
     end
 
+    sound.checked, sound.weapon = p.hunter, weapon
     local wanted, lists = {}, { { ROOT .. weapon.file, "soundlib.SoundTriggerInfoListData", weapon.trigger } }
 
     for _, list in ipairs(LISTS) do

@@ -1,5 +1,3 @@
--- Plays effect files on a joint with the engine's effect player. The beta has an effect container for these, the
--- base game's hunter does not.
 local core = require("ascendance.core")
 
 local fx = { live = {} }
@@ -18,10 +16,13 @@ local API = core.api {
     set_rotation = { "via.Transform", "set_Rotation(via.Quaternion)" },
     set_local_rotation = { "via.Transform", "set_LocalRotation(via.Quaternion)" },
     set_scale = { "via.Transform", "set_LocalScale(via.vec3)" },
+    joint = { "via.Transform", "getJointByName(System.String)" },
+    joint_position = { "via.Joint", "get_Position()" },
+    joint_rotation = { "via.Joint", "get_Rotation()" },
     set_resource = { "via.effect.EffectPlayer", "set_Resource(via.effect.EffectResourceHolder)" },
     set_action = { "via.effect.EffectPlayer", "set_Action(via.effect.PlayerAction)" },
+    auto_start = { "via.effect.EffectPlayer", "set_AutoStart(System.Boolean)" },
     state = { "via.effect.EffectPlayer", "get_State()" },
-    ready = { "via.effect.EffectPlayer", "get_ReadyResource()" },
     add_extern = { "via.effect.EffectPlayer", "addExternParameter(via.effect.ExternParameter)" },
     get_extern = { "via.effect.EffectPlayer", "getExternParameter(System.String)" },
     extern_name = { "via.effect.ExternParameter", "set_Name(System.String)" },
@@ -32,6 +33,7 @@ local START = core.enum("via.effect.PlayerAction", "Start")
 local FINISH = core.enum("via.effect.PlayerAction", "Finish")
 local KILL = core.enum("via.effect.PlayerAction", "Kill")
 local FINISHED = core.enum("via.effect.PlayerState", "Finished")
+local IDLE = core.enum("via.effect.PlayerState", "Idle")
 local RAD = math.pi / 180
 local COLOR = sdk.find_type_definition("via.Color")
 
@@ -78,68 +80,106 @@ local function externs(player, list, switches)
     end
 end
 
--- spec: { path, parent or position, joint, offset, rotate (degrees), scale, externs, switches, detached }.
--- `detached` places the effect at its parent once and leaves it there. Returns a handle or nil.
-function fx.play(spec)
-    local holder = core.resource("via.effect.EffectResource", spec.path)
-    if not holder or not API.create or not API.set_resource then
-        return nil
-    end
-
-    local create = sdk.find_type_definition("via.GameObject"):get_method(API.create)
-    local object = create:call(nil, "AscendanceEffect")
-    if not object then
-        return nil
-    end
-
-    object = object:add_ref()
-    local transform = object:call(API.transform)
+-- Puts an effect where EPVExpertCommon.getRequestInfo does (base game 0x66dae20).
+local function place(transform, spec)
     local o, r, s = spec.offset or { 0, 0, 0 }, spec.rotate or { 0, 0, 0 }, spec.scale or 1
-
-    if spec.parent then
-        transform:call(API.set_parent, spec.parent)
-
-        if spec.joint and spec.joint ~= "" then
-            transform:call(API.set_joint, spec.joint)
-        end
-
-        transform:call(API.set_position, Vector3f.new(o[1], o[2], o[3]))
-    else
-        transform:call(API.set_world, spec.position)
-    end
-
     -- the beta rotates z, then x, then y on the parent's axes: qY * qX * qZ
     local x, y, z = r[1] * RAD / 2, r[2] * RAD / 2, r[3] * RAD / 2
     local sx, cx, sy, cy, sz, cz = math.sin(x), math.cos(x), math.sin(y), math.cos(y), math.sin(z), math.cos(z)
+    local turn = Quaternion.new(cy * cx * cz + sy * sx * sz, cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz,
+        cy * cx * sz - sy * sx * cz)
+    local offset = Vector3f.new(o[1], o[2], o[3])
 
-    transform:call(API.set_local_rotation, Quaternion.new(cy * cx * cz + sy * sx * sz, cy * sx * cz + sy * cx * sz,
-        sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz))
+    if spec.turned then
+        offset = core.turned(turn, offset)
+    end
+
     transform:call(API.set_scale, Vector3f.new(s, s, s))
 
+    if spec.detached then
+        local joint = spec.joint and spec.joint ~= "" and spec.parent:call(API.joint, spec.joint)
+        local at = joint and joint:call(API.joint_position) or spec.parent:call(API.world)
+        local facing = joint and joint:call(API.joint_rotation) or spec.parent:call(API.rotation)
+        local q = core.product(facing, turn)
+
+        transform:call(API.set_world, at + core.turned(facing, offset))
+        transform:call(API.set_rotation, Quaternion.new(q.w, q.x, q.y, q.z))
+        return
+    end
+
+    transform:call(API.set_parent, spec.parent)
+
+    if spec.joint and spec.joint ~= "" then
+        transform:call(API.set_joint, spec.joint)
+    end
+
+    transform:call(API.set_position, offset)
+    transform:call(API.set_local_rotation, turn)
+
+    if spec.position then
+        transform:call(API.set_world, spec.position + core.turned(spec.parent:call(API.rotation), offset))
+    end
+end
+
+-- The player takes its file and its Start action in this frame's native update. While the file is still loading, the
+-- action waits (base game 0xa572a90, the same code the beta's effects go through).
+local function make(handle, spec)
+    local holder = core.resource("via.effect.EffectResource", spec.path)
+    local create = sdk.find_type_definition("via.GameObject"):get_method(API.create)
+    local object = holder and create:call(nil, "AscendanceEffect")
+    if not object then
+        return
+    end
+
+    handle.object = object:add_ref()
+    place(object:call(API.transform), spec)
     local player = object:call(API.add, sdk.typeof("via.effect.EffectPlayer"))
+
+    -- Started by itself and by the action, an effect registers its radial blur twice and releases it once (base game
+    -- 0x38abe20, 0x38abd70). The leftover keeps the blur on screen and outranks the game's own blurs.
+    if API.auto_start then
+        player:call(API.auto_start, false)
+    end
+
     player:call(API.set_resource, holder)
 
     if spec.externs and API.add_extern and API.extern_name and API.extern_color and COLOR then
         core.guard("effect parameters", externs, player, spec.externs, spec.switches)
     end
 
-    -- fx.update starts the player later. A component is not ready in the frame it is added, and Start does nothing
-    -- until its resource has loaded.
-    local handle = {
-        object = object,
-        player = player,
-        age = 0,
-        frames = 0,
-        started = false,
-        detach = spec.detached and spec.parent ~= nil
-    }
+    player:call(API.set_action, START)
+    handle.player, handle.started = player, true
+end
 
+-- spec: { path, parent, joint, position, offset, rotate (degrees), turned, scale, externs, switches, detached, kind }.
+-- `position`: the place in the world, with the parent's rotation. `turned`: `rotate` turns the offset too. `detached`
+-- places the effect at its parent once and leaves it there. `kind`: "weapon" or "bracer", else on the body. Returns a
+-- handle, or nil if the game plays no such effect now. Safe in hooks, fx.update makes the objects.
+function fx.play(spec)
+    local p = core.player
+    local mute = p and spec.kind ~= "bracer" and (spec.kind == "weapon" and p.mute_weapon or p.mute_body)
+    if mute or not API.create or not API.set_resource then
+        return nil
+    end
+
+    local handle = { spec = spec, age = 0 }
     fx.live[#fx.live + 1] = handle
     return handle
 end
 
+-- Until it has ended. One that was just asked for counts.
+function fx.alive(handle)
+    return handle ~= nil and (handle.player ~= nil or handle.spec ~= nil)
+end
+
 -- Turns a switch of a running effect on or off, the way the game does it (base game 0x9c2a339).
 function fx.switch(handle, name, on)
+    if handle and handle.spec then
+        handle.spec.switches = handle.spec.switches or {}
+        handle.spec.switches[name] = on
+        return
+    end
+
     if not handle or not handle.player or not API.get_extern or not can_type() then
         return
     end
@@ -150,61 +190,79 @@ function fx.switch(handle, name, on)
     end
 end
 
+-- The player keeps one action until its update takes it, so a stop sent before it took the Start would replace the Start
+-- and the effect would never show. Such a stop waits for fx.update.
+local function send(handle, action)
+    local ok, state = pcall(function() return handle.player:call(API.state) end)
+    if ok and state == IDLE then
+        handle.waiting = action
+        return
+    end
+
+    handle.waiting = nil
+    pcall(function() handle.player:call(API.set_action, action) end)
+end
+
 function fx.stop(handle)
-    if handle and handle.player and not handle.stopping then
+    if not handle or handle.stopping then
+        return
+    end
+
+    handle.spec = nil
+
+    if handle.player then
         handle.stopping = true
-        pcall(function() handle.player:call(API.set_action, FINISH) end)
+        send(handle, FINISH)
     end
 end
 
 -- Removes the effect immediately. Use fx.stop to let a loop finish its cycle.
 function fx.kill(handle)
-    if handle and handle.player then
+    if not handle then
+        return
+    end
+
+    handle.spec = nil
+
+    if handle.player then
         handle.stopping, handle.stopped = true, 10
-        pcall(function() handle.player:call(API.set_action, KILL) end)
+        send(handle, KILL)
     end
 end
 
 local function destroy(handle)
-    pcall(function() handle.object:call(API.destroy, handle.object) end)
-    handle.object, handle.player = nil, nil
+    if handle.object then
+        pcall(function() handle.object:call(API.destroy, handle.object) end)
+    end
+
+    handle.object, handle.player, handle.spec = nil, nil, nil
 end
 
--- Removes finished effects. Stopped ones that never report their end are dropped after 5 seconds.
+-- Makes the effects asked for in this frame and removes finished ones. Stopped ones that never report their end are
+-- dropped after 5 seconds, one-shots after 60. A handle marked `loop` lives until it is stopped.
 function fx.update(dt)
     for i = #fx.live, 1, -1 do
         local handle = fx.live[i]
+        local spec = handle.spec
         handle.age = handle.age + dt
-        handle.frames = handle.frames + 1
 
         if handle.stopping then
             handle.stopped = (handle.stopped or 0) + dt
         end
 
-        if not handle.started and handle.frames >= 2 then
-            local ready = not API.ready or pcall(function() return handle.player:call(API.ready) end)
-                and handle.player:call(API.ready) == true
-            if ready or handle.frames > 30 then
-                handle.started = true
+        local fresh = spec ~= nil
+        if fresh then
+            handle.spec = nil
+            core.guard("effect", make, handle, spec)
+        end
 
-                if handle.detach and API.world and API.rotation and API.set_rotation then
-                    pcall(function()
-                        local transform = handle.object:call(API.transform)
-                        local at, facing = transform:call(API.world), transform:call(API.rotation)
-                        transform:call(API.set_parent, nil)
-                        transform:call(API.set_world, at)
-                        transform:call(API.set_rotation, facing)
-                    end)
-                end
-
-                if not handle.stopping then
-                    pcall(function() handle.player:call(API.set_action, START) end)
-                end
-            end
+        if handle.waiting then
+            send(handle, handle.waiting)
         end
 
         local ok, state = pcall(function() return handle.player:call(API.state) end)
-        if not ok or (handle.started and state == FINISHED) or (handle.stopped or 0) > 5 or handle.age > 60 then
+        if not ok or (not fresh and state == FINISHED) or (handle.stopped or 0) > 5
+            or (handle.age > 60 and not handle.loop) then
             destroy(handle)
             table.remove(fx.live, i)
         end

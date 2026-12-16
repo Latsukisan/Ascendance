@@ -75,11 +75,18 @@
   natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/GUI/GUICmn_2_00_00_TriggerInfoListData.user.3
   natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/Hunter/HunterCmnGauntlet_TriggerInfoListData.user.3
   natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/Weapon/HunterWp03_Effect_2_00_00_TriggerInfoListData.user.3
+  natives/STM/Sound/UserData/11_triggerinfolist/2_00_00/Weapon/HunterWpCmn_2_00_00_TriggerInfoListData.user.3
   natives/STM/Sound/UserData/12_Bank/2_00_00/Weapon/Wp03/Wp03_2_00_00_m_BankListData.user.3
+  natives/STM/Sound/UserData/22_Switch/2_00_00/Weapon/HunterWeapon_MaterialGroupNameSwitchListData.user.3
 * natives/STM/Sound/UserData/31_automation/human/human_junctiontriggerlistdata.user.3
 * natives/STM/Sound/UserData/33_hittriggerlist/hunter/hunterhitinfolistdata.user.3
+  natives/STM/Sound/UserData/36_actionusercurve/2_00_00/player/weaponcommon/wpcmn_jc_boostlight_usercurve.ucurve.86
+  natives/STM/Sound/UserData/36_actionusercurve/2_00_00/player/weaponcommon/wpcmn_jc_boostresume_usercurve.ucurve.86
+* natives/STM/Sound/UserData/36_actionusercurve/player/common/plcommon_actionusercurvelistdata.user.3
+* natives/STM/Sound/UserData/36_actionusercurve/player/weaponcommon/wpcommon_actionusercurvelistdata.user.3
   natives/STM/Sound/Wwise/GUI_Cmn_2_00_00.sbnk.1.x64
   natives/STM/Sound/Wwise/Human_Common_Gauntlet.sbnk.1.x64
+  natives/STM/Sound/Wwise/Weapon_Cmn_2_00_00.sbnk.1.x64
   natives/STM/Sound/Wwise/Wp03_Cmn_2_00_00_m.sbnk.1.x64
   natives/STM/Sound/Wwise/Wp03_Cmn_Effect_2_00_00.sbnk.1.x64
 * natives/STM/Sound/advibration/userdata/player/sound_pl_advibrationpresetlist.user.3
@@ -96,6 +103,8 @@
   natives/STM/Sound/advibration/wav/2_00_00/hm_prop_gauntlet_boost_trigger_light.vsrc.21
   natives/STM/Sound/advibration/wav/2_00_00/hm_prop_gauntlet_boost_trigger_rush.vsrc.21
   natives/STM/Sound/advibration/wav/2_00_00/hm_prop_gauntlet_boost_trigger_sharp.vsrc.21
+  natives/STM/Sound/advibration/wav/2_00_00/wp_cmn_efx_p_stamp_impact_st.vsrc.21
+  natives/STM/Sound/advibration/wav/2_00_00/wp_cmn_small_hit_slash_large.vsrc.21
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_beam_saber_attack.vsrc.21
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_boost_offset_slash.vsrc.21
   natives/STM/Sound/advibration/wav/2_00_00/wp_swo_efx_p_continuous_slash_speedup.vsrc.21
@@ -160,6 +169,8 @@
   natives/STM/streaming/sound/advibration/wav/2_00_00/hm_prop_gauntlet_boost_trigger_light.vsrc.21
   natives/STM/streaming/sound/advibration/wav/2_00_00/hm_prop_gauntlet_boost_trigger_rush.vsrc.21
   natives/STM/streaming/sound/advibration/wav/2_00_00/hm_prop_gauntlet_boost_trigger_sharp.vsrc.21
+  natives/STM/streaming/sound/advibration/wav/2_00_00/wp_cmn_efx_p_stamp_impact_st.vsrc.21
+  natives/STM/streaming/sound/advibration/wav/2_00_00/wp_cmn_small_hit_slash_large.vsrc.21
   natives/STM/streaming/sound/advibration/wav/2_00_00/wp_swo_efx_p_beam_saber_attack.vsrc.21
   natives/STM/streaming/sound/advibration/wav/2_00_00/wp_swo_efx_p_boost_offset_slash.vsrc.21
   natives/STM/streaming/sound/advibration/wav/2_00_00/wp_swo_efx_p_continuous_slash_speedup.vsrc.21
