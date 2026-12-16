@@ -272,7 +272,7 @@ return {
       trigger = {
         ActionTrg1 = {25.0},
       },
-      blend = {0, 10, 1, 0},
+      fade = 80.0,
     },
     [1] = {
       name = "wpEX03_00_000",
@@ -305,7 +305,7 @@ return {
       trigger = {
         ActionTrg1 = {25.0},
       },
-      blend = {0, 10, 1, 0},
+      fade = 80.0,
     },
     [2] = {
       name = "wpEX03_00_002",
@@ -332,7 +332,7 @@ return {
       trigger = {
         ActionTrg1 = {25.0},
       },
-      blend = {0, 10, 1, 0},
+      fade = 80.0,
     },
     [3] = {
       name = "wpEX03_00_002",
@@ -359,7 +359,7 @@ return {
       trigger = {
         ActionTrg1 = {25.0},
       },
-      blend = {0, 10, 1, 0},
+      fade = 80.0,
     },
     [4] = {
       name = "wpEX03_00_004",
@@ -386,7 +386,7 @@ return {
       flags = {
       },
       loops = false,
-      blend = {0, 10, 1, 0},
+      fade = 79.0,
     },
     [5] = {
       name = "wpEX03_00_004",
@@ -413,7 +413,7 @@ return {
       flags = {
       },
       loops = false,
-      blend = {0, 10, 1, 0},
+      fade = 79.0,
     },
     [10] = {
       name = "wpEX03_00_010",
@@ -459,7 +459,7 @@ return {
         },
       },
       bracer_rot = {
-        {20.0, 40.0, 0.0, 40.0, 0.0},
+        {20.0, 79.0, 0.0, 40.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -479,7 +479,6 @@ return {
       timer_rate = {
         {0.0, 78.0, 0.0},
       },
-      blend = {0, 3, 1, 0},
     },
     [11] = {
       name = "wpEX03_00_011_Loop",
@@ -520,12 +519,11 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 64.0, 0.0, 40.0, 0.0},
+        {0.0, 65.0, 0.0, 40.0, 0.0, false, false},
       },
       timer_rate = {
         {0.0, 63.0, 0.0},
       },
-      blend = {0, 10, 1, 0},
     },
     [12] = {
       name = "wpEX03_00_012",
@@ -656,8 +654,7 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 34.0, 0.0, 40.0, 0.0},
-        {34.0, 90.0, 0.0, 0.0, 0.0},
+        {0.0, 34.0, 0.0, 40.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -793,10 +790,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
-      blend_from = {
-        [60] = {15, 2, 1, 0},
-      },
     },
     [13] = {
       name = "wpEX03_00_013",
@@ -843,7 +836,7 @@ return {
         },
       },
       bracer_rot = {
-        {25.0, 118.0, 0.0, 40.0, 0.0},
+        {25.0, 119.0, 0.0, 40.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -863,7 +856,6 @@ return {
       timer_rate = {
         {0.0, 118.0, 0.0},
       },
-      blend = {0, 3, 1, 0},
     },
     [14] = {
       name = "wpEX03_00_014_Loop",
@@ -904,14 +896,10 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 142.0, 0.0, 40.0, 0.0},
+        {0.0, 143.0, 0.0, 40.0, 0.0, false, false},
       },
       timer_rate = {
         {0.0, 141.0, 0.0},
-      },
-      blend = {0, 10, 1, 0},
-      blend_from = {
-        [40] = {0, 7, 1, 0},
       },
     },
     [15] = {
@@ -1043,8 +1031,7 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 41.0, 0.0, 40.0, 0.0},
-        {41.0, 90.0, 0.0, 0.0, 0.0},
+        {0.0, 41.0, 0.0, 40.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -1071,7 +1058,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [16] = {
       name = "wpEX03_00_016_Loop",
@@ -1114,7 +1100,6 @@ return {
       timer_rate = {
         {0.0, 360.0, 0.0},
       },
-      blend = {0, 10, 1, 0},
     },
     [17] = {
       name = "wpEX03_00_017_Loop",
@@ -1157,7 +1142,6 @@ return {
       timer_rate = {
         {0.0, 360.0, 0.0},
       },
-      blend = {0, 10, 1, 0},
     },
     [18] = {
       name = "wpEX03_00_018_Loop",
@@ -1200,7 +1184,6 @@ return {
       timer_rate = {
         {0.0, 55.0, 0.0},
       },
-      blend = {0, 10, 1, 0},
     },
     [19] = {
       name = "wpEX03_00_019_Loop",
@@ -1243,7 +1226,6 @@ return {
       timer_rate = {
         {0.0, 55.0, 0.0},
       },
-      blend = {0, 10, 1, 0},
     },
     [20] = {
       name = "wpEX03_00_020_Loop",
@@ -1413,8 +1395,7 @@ return {
         },
       },
       bracer_rot = {
-        {42.0, 335.0, 0.0, 30.0, 0.0},
-        {335.0, 360.0, 0.0, 0.0, 0.0},
+        {42.0, 335.0, 0.0, 30.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -1469,11 +1450,6 @@ return {
           when = nil,
           unless = nil,
         },
-      },
-      blend = {0, 15, 2, 0},
-      blend_from = {
-        [61] = {5, 6, 2, 0},
-        [62] = {18, 6, 2, 0},
       },
     },
     [21] = {
@@ -1545,10 +1521,6 @@ return {
           when = nil,
           unless = nil,
         },
-      },
-      blend = {0, 3, 1, 0},
-      blend_from = {
-        [20] = {5, 10, 1, 0},
       },
     },
     [22] = {
@@ -1683,7 +1655,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 2, 1, 0},
     },
     [25] = {
       name = "wpEX03_00_025",
@@ -1768,7 +1739,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [26] = {
       name = "wpEX03_00_026",
@@ -1886,7 +1856,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [27] = {
       name = "wpEX03_00_027",
@@ -1944,7 +1913,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [28] = {
       name = "wpEX03_00_028",
@@ -2099,7 +2067,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [32] = {
       name = "wpEX03_00_032",
@@ -2222,7 +2189,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 2, 1, 0},
     },
     [33] = {
       name = "wpEX03_00_033",
@@ -2264,7 +2230,6 @@ return {
         },
       },
       loops = false,
-      blend = {0, 10, 2, 0},
     },
     [34] = {
       name = "wpEX03_00_034",
@@ -2279,7 +2244,6 @@ return {
         },
       },
       loops = false,
-      blend = {0, 3, 1, 0},
     },
     [40] = {
       name = "wpEX03_00_040",
@@ -2317,12 +2281,11 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 142.0, 0.0, 40.0, 0.0},
+        {0.0, 143.0, 0.0, 40.0, 0.0, false, false},
       },
       timer_rate = {
         {0.0, 96.0, 0.0},
       },
-      blend = {0, 10, 1, 0},
     },
     [44] = {
       name = "wpEX03_00_044",
@@ -2409,7 +2372,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [45] = {
       name = "wpEX03_00_045",
@@ -2496,7 +2458,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 4, 1, 0},
     },
     [46] = {
       name = "wp03_00_252",
@@ -2598,7 +2559,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [47] = {
       name = "wp03_00_252",
@@ -2700,7 +2660,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [48] = {
       name = "wp03_00_252",
@@ -2802,7 +2761,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [49] = {
       name = "wp03_00_252",
@@ -2904,7 +2862,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [50] = {
       name = "wpEX03_00_050",
@@ -2980,7 +2937,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 7, 1, 0},
     },
     [51] = {
       name = "wpEX03_00_051",
@@ -3056,7 +3012,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 7, 1, 0},
     },
     [52] = {
       name = "wpEX03_00_052",
@@ -3132,7 +3087,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 6, 1, 0},
     },
     [53] = {
       name = "wpEX03_00_053",
@@ -3208,7 +3162,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 7, 1, 0},
     },
     [54] = {
       name = "wpEX03_00_054_Loop",
@@ -3220,7 +3173,6 @@ return {
       flags = {
       },
       loops = true,
-      blend = {0, 10, 2, 1},
     },
     [55] = {
       name = "wpEX03_00_055_Loop",
@@ -3232,7 +3184,6 @@ return {
       flags = {
       },
       loops = true,
-      blend = {0, 10, 2, 1},
     },
     [56] = {
       name = "wpEX03_00_056",
@@ -3244,7 +3195,6 @@ return {
       flags = {
       },
       loops = false,
-      blend = {0, 10, 1, 0},
     },
     [60] = {
       name = "wpEX03_00_060",
@@ -3273,7 +3223,7 @@ return {
         },
       },
       bracer_rot = {
-        {11.0, 12.0, 0.0, 40.0, 0.0},
+        {11.0, 20.0, 0.0, 40.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -3290,7 +3240,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 3, 1, 0},
     },
     [61] = {
       name = "wpEX03_00_061",
@@ -3333,7 +3282,7 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 30.0, 0.0, 40.0, 0.0},
+        {0.0, 41.0, 0.0, 40.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -3350,7 +3299,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 10, 1, 0},
     },
     [62] = {
       name = "wpEX03_00_062",
@@ -3393,7 +3341,7 @@ return {
         },
       },
       bracer_rot = {
-        {0.0, 29.0, 0.0, 30.0, 0.0},
+        {0.0, 41.0, 0.0, 30.0, 0.0, false, false},
       },
       bracer_fx = {
         {
@@ -3410,7 +3358,6 @@ return {
           unless = nil,
         },
       },
-      blend = {0, 4, 1, 0},
     },
   },
   base_windows = {
@@ -5336,6 +5283,14 @@ return {
         {0.0, 10.0},
       },
     },
+    [390] = {
+      Basic02_WpOnBoostAction = {
+        {0.0, 9.0},
+      },
+      ActionFlag1 = {
+        {0.0, 9.0},
+      },
+    },
     [393] = {
       Pre_BoostOn = {
         {5.0, 90.0},
@@ -5451,7 +5406,7 @@ return {
         {60.0, 161.0},
       },
       timer_rate = {
-        {0.0, 169.0, 0.0},
+        {0.0, 161.0, 0.0},
       },
     },
     [473] = {
@@ -5480,7 +5435,7 @@ return {
         {50.0, 139.0},
       },
       timer_rate = {
-        {0.0, 138.0, 0.0},
+        {0.0, 139.0, 0.0},
       },
     },
     [638] = {
@@ -5529,7 +5484,7 @@ return {
         {60.0, 170.0},
       },
       timer_rate = {
-        {0.0, 140.0, 0.0},
+        {0.0, 170.0, 0.0},
       },
     },
     [653] = {
@@ -5539,7 +5494,7 @@ return {
     },
     [654] = {
       timer_rate = {
-        {0.0, 0.0, 0.0},
+        {0.0, 1.0, 0.0},
       },
     },
     [655] = {
@@ -5568,7 +5523,7 @@ return {
         {35.0, 144.0},
       },
       timer_rate = {
-        {0.0, 79.0, 0.0},
+        {0.0, 144.0, 0.0},
       },
     },
     [660] = {
@@ -5621,12 +5576,15 @@ return {
     roll = 180.0,
     roll_spread = 40.0,
     effect = "Art/VFX/EffectEditor/Weapon/it03/11_it03_504.efx",
+    offset = {0.0, 0.2, 0.0},
+    sound = 2783873228,
     instant = {
       path = "Art/VFX/EffectEditor/Weapon/it03/11_it03_531.efx",
       joint = "Spine_1",
       offset = {0.0, 0.0, 0.0},
       rotate = {0.0, 0.0, 0.0},
       scale = 1.0,
+      sound = 1170921247,
     },
   },
   stance_aim = {
@@ -5639,6 +5597,56 @@ return {
       {90.0, 1.0},
       {180.0, 1.0},
     },
+  },
+  params = {
+    stance_turn = 250.0,
+    stance_stamina = 20.0,
+    rush_time = 0.32,
+    rush_count = 1,
+    rush_move_rate = 1.9,
+    finish_move_z = 9.15,
+    finish_turn_speed = 400.0,
+    finish_start_turn = 0.5,
+    step_up = {
+      time = 10.0,
+      ray_height = 0.45,
+      ray_up = 4.0,
+      ray_offset = 0.2,
+      lowest = 0.18,
+      hold = 1.4,
+    },
+    homing_turn = 90.0,
+    fast_turn = 210.0,
+    input_turn = 30.0,
+    camera_time = 1.0,
+    dash_scale_from = 42.0,
+    close_slash_turn = 0.4,
+    start_turn = {
+      boost_action = 1,
+      finish = 5,
+      renzoku = 0,
+      renzoku_finish = 5,
+      close_move = 0,
+      close_slash = 5,
+      close_hit = 5,
+      double_slash = 1,
+      down_sheathe = 0,
+    },
+    double_slash_turn = 0.5,
+    double_slash_stamina = 50.0,
+    iai_wait = {
+      renzoku_finish = 6.6,
+      double_slash = 4.5,
+      down_sheathe = 4.5,
+    },
+    down_sheathe_turn = 0.5,
+    aim_turn = {
+      rate = 1.0,
+      start = 20.0,
+      stop = 5.0,
+    },
+    red_recover = {10.0, 5.0, 3.0, 0.0},
+    mikiri_speed = 1.67,
   },
   boosted = {
     [226] = {
@@ -5656,13 +5664,6 @@ return {
     },
     [288] = {
       when = "boost",
-      speed = {
-        {14.0, 1.29804},
-        {28.0, 1.79436},
-        {37.0, 1.22134},
-        {42.0, 1.62457},
-        {55.0, 1.22134},
-      },
       bracer_fx_range = {
         {
           from = 27.0,
@@ -5711,15 +5712,6 @@ return {
     },
     [289] = {
       when = "boost",
-      speed = {
-        {18.0, 1.10667},
-        {28.0, 1.67433},
-        {40.0, 1.10667},
-        {49.0, 1.325},
-        {57.0, 1.10333},
-        {64.0, 1.61333},
-        {66.0, 1.10667},
-      },
       bracer_fx_range = {
         {
           from = 18.0,
@@ -5764,38 +5756,6 @@ return {
           after_rotation = false,
           option = "OptionA",
         },
-      },
-    },
-  },
-  links = {
-    [520] = {
-      [12] = {
-        {20, 279, 60, 15, 2, 1, 0},
-        {20, 281, 60, 15, 2, 1, 0},
-        {20, 283, 60, 15, 2, 1, 0},
-        {21, 7, 60, 15, 2, 1, 0},
-        {21, 8, 60, 15, 2, 1, 0},
-        {21, 9, 60, 15, 2, 1, 0},
-        {21, 10, 60, 15, 2, 1, 0},
-      },
-      [14] = {
-        {520, 11, 40, 0, 7, 1, 0},
-        {520, 10, 40, 0, 7, 1, 0},
-      },
-      [20] = {
-        {520, 28, 61, 5, 6, 2, 0},
-        {20, 293, 61, 5, 6, 2, 0},
-        {20, 294, 61, 5, 6, 2, 0},
-        {520, 12, 62, 18, 6, 2, 0},
-        {520, 15, 62, 18, 6, 2, 0},
-      },
-    },
-    [20] = {
-      [281] = {
-        {520, 32, 33, 0, 6, 1, 0},
-      },
-      [292] = {
-        {520, 32, 34, 28, 0, 1, 0},
       },
     },
   },
@@ -6013,6 +5973,1603 @@ return {
     cWallDashToFallSlash = {2, 45},
     cDodgeToMove = {2, 46},
     cDodgeTurn180ToMove = {2, 47},
+  },
+  gesture_rules = {
+    [1000] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1001] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1002] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1003] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1008] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1009] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1014] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1015] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1016] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1017] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1018] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1019] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1020] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1021] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1022] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1023] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1024] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1025] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1026] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1027] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1028] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1029] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1030] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1031] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1032] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1033] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1034] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1035] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1036] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1037] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1038] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1040] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1043] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1044] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1045] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1046] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1047] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1048] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1049] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1050] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1051] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1052] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1053] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1054] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1055] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1056] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1057] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1058] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1059] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1060] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1061] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1062] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1063] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1064] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1067] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1068] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1069] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1070] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1071] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1072] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1073] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1074] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1075] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1076] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1077] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1078] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1079] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1080] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1081] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1082] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1093] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1094] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1095] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1096] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1097] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1098] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1099] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1100] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1101] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1102] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1115] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1122] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1132] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1136] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1140] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [1152] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1153] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [1154] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1156] = {
+      starts = false,
+      keeps = true,
+      moving = false,
+    },
+    [1157] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1158] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1159] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [1163] = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    [1167] = {
+      starts = true,
+      keeps = false,
+      moving = true,
+    },
+    [1168] = {
+      starts = false,
+      keeps = true,
+      moving = false,
+    },
+    [2000] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2001] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2002] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2003] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2004] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2005] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2006] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2007] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2008] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2009] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2010] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2011] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2012] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2014] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2015] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2016] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2017] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2021] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2022] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2025] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2026] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2027] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2028] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2029] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2030] = {
+      starts = false,
+      keeps = true,
+      moving = false,
+    },
+    [2031] = {
+      starts = false,
+      keeps = true,
+      moving = true,
+    },
+    [2032] = {
+      starts = false,
+      keeps = true,
+      moving = false,
+    },
+    [2033] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2035] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2037] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2039] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2041] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2043] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2044] = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    [2046] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    [2047] = {
+      starts = true,
+      keeps = true,
+      moving = true,
+    },
+    cBoostOnOff = {
+      starts = true,
+      keeps = true,
+      moving = false,
+    },
+    cEmShellWaterFlow = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cBoostActionFinish = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cCloseSlash = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cCloseSlashHit = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cIaiKijinSlash2 = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cIaiKijinSlash2White = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cIaiKijinSlash2Yellow = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+    cIaiKijinSlash2Red = {
+      starts = true,
+      keeps = false,
+      moving = false,
+    },
+  },
+  sub_roots = {
+    boost_action = {
+      _SubMotionInfluence = 20,
+      _RootSubActionId = 0,
+      resets = true,
+    },
+    finish = {
+      _SubMotionInfluence = 50,
+      _RootSubActionId = 1001,
+      resets = true,
+    },
+    renzoku = {
+      _SubMotionInfluence = 20,
+      _RootSubActionId = 0,
+      resets = true,
+    },
+    renzoku_finish = {
+      _SubMotionInfluence = 20,
+      _RootSubActionId = 0,
+      resets = true,
+    },
+    close_move = {
+      _SubMotionInfluence = 20,
+      _RootSubActionId = 0,
+      resets = true,
+    },
+    close_slash = {
+      _SubMotionInfluence = 50,
+      _RootSubActionId = 1001,
+      resets = true,
+    },
+    close_hit = {
+      _SubMotionInfluence = 50,
+      _RootSubActionId = 1001,
+      resets = true,
+    },
+    double_slash = {
+      _SubMotionInfluence = 20,
+      _RootSubActionId = 0,
+      resets = true,
+    },
+    down_sheathe = {
+      _SubMotionInfluence = 40,
+      _RootSubActionId = 0,
+      resets = true,
+    },
+    iai_instant = {
+      _SubMotionInfluence = 50,
+      _RootSubActionId = 1001,
+      resets = true,
+    },
+    boost_on = {
+      _SubMotionInfluence = 20,
+      _RootSubActionId = 1001,
+      resets = false,
+    },
+  },
+  group_windows = {
+    open = {
+      [14] = {
+        [20] = {
+          {0.0, 51.0},
+        },
+        [21] = {
+          {0.0, 47.0},
+        },
+        [22] = {
+          {0.0, 51.0},
+        },
+        [23] = {
+          {0.0, 39.0},
+        },
+        [42] = {
+          {15.0, 78.0},
+        },
+        [43] = {
+          {0.0, 49.0},
+        },
+        [48] = {
+          {15.0, 80.0},
+        },
+        [49] = {
+          {0.0, 164.0},
+        },
+        [50] = {
+          {15.0, 80.0},
+        },
+        [51] = {
+          {0.0, 164.0},
+        },
+        [60] = {
+          {0.0, 520.0},
+        },
+        [61] = {
+          {0.0, 485.0},
+        },
+        [101] = {
+          {0.0, 160.0},
+        },
+        [102] = {
+          {0.0, 113.0},
+        },
+        [103] = {
+          {0.0, 136.0},
+        },
+        [104] = {
+          {0.0, 136.0},
+        },
+        [106] = {
+          {0.0, 155.0},
+        },
+        [107] = {
+          {0.0, 188.0},
+        },
+        [108] = {
+          {0.0, 138.0},
+        },
+        [109] = {
+          {0.0, 138.0},
+        },
+        [111] = {
+          {0.0, 30.0},
+        },
+        [113] = {
+          {0.0, 30.0},
+        },
+        [115] = {
+          {0.0, 35.0},
+        },
+        [117] = {
+          {0.0, 35.0},
+        },
+        [243] = {
+          {60.0, 114.0},
+        },
+        [510] = {
+          {40.0, 215.0},
+        },
+        [511] = {
+          {40.0, 215.0},
+        },
+      },
+      [20] = {
+        [0] = {
+          {0.0, 202.0},
+        },
+        [1] = {
+          {54.0, 70.0},
+        },
+        [4] = {
+          {110.0, 150.0},
+        },
+        [30] = {
+          {0.0, 50.0},
+        },
+        [31] = {
+          {0.0, 60.0},
+        },
+        [32] = {
+          {0.0, 70.0},
+        },
+        [33] = {
+          {0.0, 70.0},
+        },
+        [34] = {
+          {0.0, 57.0},
+        },
+        [35] = {
+          {0.0, 80.0},
+        },
+        [36] = {
+          {0.0, 225.0},
+        },
+        [37] = {
+          {0.0, 184.0},
+        },
+        [38] = {
+          {0.0, 168.0},
+        },
+        [39] = {
+          {0.0, 168.0},
+        },
+        [40] = {
+          {0.0, 135.0},
+        },
+        [41] = {
+          {0.0, 128.0},
+        },
+        [42] = {
+          {0.0, 198.0},
+        },
+        [43] = {
+          {0.0, 165.0},
+        },
+        [64] = {
+          {24.0, 63.0},
+        },
+        [69] = {
+          {22.0, 57.0},
+        },
+        [70] = {
+          {16.0, 57.0},
+        },
+        [103] = {
+          {25.0, 96.0},
+        },
+        [105] = {
+          {15.0, 77.0},
+        },
+        [150] = {
+          {30.0, 51.0},
+        },
+        [157] = {
+          {30.0, 51.0},
+        },
+        [151] = {
+          {30.0, 51.0},
+        },
+        [158] = {
+          {30.0, 51.0},
+        },
+        [152] = {
+          {30.0, 51.0},
+        },
+        [159] = {
+          {30.0, 51.0},
+        },
+        [153] = {
+          {30.0, 51.0},
+        },
+        [160] = {
+          {30.0, 51.0},
+        },
+        [155] = {
+          {30.0, 170.0},
+        },
+        [156] = {
+          {30.0, 170.0},
+        },
+        [161] = {
+          {80.0, 126.0},
+        },
+        [162] = {
+          {80.0, 140.0},
+        },
+        [163] = {
+          {80.0, 182.0},
+        },
+        [164] = {
+          {80.0, 174.0},
+        },
+        [165] = {
+          {70.0, 85.0},
+        },
+        [166] = {
+          {80.0, 172.0},
+        },
+        [167] = {
+          {80.0, 158.0},
+        },
+        [168] = {
+          {80.0, 191.0},
+        },
+        [177] = {
+          {60.0, 84.0},
+        },
+        [178] = {
+          {60.0, 80.0},
+        },
+        [179] = {
+          {68.0, 85.0},
+        },
+        [180] = {
+          {0.0, 290.0},
+        },
+        [181] = {
+          {30.0, 230.0},
+        },
+        [182] = {
+          {5.0, 110.0},
+        },
+        [234] = {
+          {0.0, 42.0},
+        },
+        [247] = {
+          {0.0, 360.0},
+        },
+        [248] = {
+          {0.0, 360.0},
+        },
+        [250] = {
+          {0.0, 142.0},
+        },
+        [252] = {
+          {145.0, 176.0},
+        },
+        [253] = {
+          {55.0, 89.0},
+        },
+        [263] = {
+          {145.0, 176.0},
+        },
+        [264] = {
+          {145.0, 176.0},
+        },
+        [265] = {
+          {145.0, 176.0},
+        },
+        [285] = {
+          {90.0, 139.0},
+        },
+        [286] = {
+          {90.0, 137.0},
+        },
+        [287] = {
+          {90.0, 139.0},
+        },
+        [288] = {
+          {90.0, 147.0},
+        },
+        [289] = {
+          {131.0, 174.0},
+        },
+        [322] = {
+          {135.0, 162.0},
+        },
+        [341] = {
+          {0.0, 40.0},
+        },
+        [343] = {
+          {0.0, 38.0},
+        },
+        [346] = {
+          {0.0, 42.0},
+        },
+        [349] = {
+          {0.0, 40.0},
+        },
+        [363] = {
+          {30.0, 106.0},
+        },
+        [391] = {
+          {0.0, 105.0},
+        },
+        [392] = {
+          {0.0, 34.0},
+        },
+        [430] = {
+          {0.0, 135.0},
+        },
+        [431] = {
+          {0.0, 151.0},
+        },
+        [432] = {
+          {0.0, 199.0},
+        },
+        [433] = {
+          {0.0, 130.0},
+        },
+        [434] = {
+          {0.0, 60.0},
+        },
+        [435] = {
+          {0.0, 60.0},
+        },
+        [436] = {
+          {0.0, 398.0},
+        },
+        [437] = {
+          {0.0, 65.0},
+        },
+        [438] = {
+          {0.0, 65.0},
+        },
+        [439] = {
+          {-24.0, 143.0},
+        },
+        [440] = {
+          {-26.0, 158.0},
+        },
+        [441] = {
+          {-20.0, 147.0},
+        },
+        [442] = {
+          {-50.0, 101.0},
+        },
+        [443] = {
+          {0.0, 153.0},
+        },
+        [444] = {
+          {0.0, 212.0},
+        },
+        [445] = {
+          {0.0, 207.0},
+        },
+        [446] = {
+          {0.0, 162.0},
+        },
+        [447] = {
+          {0.0, 60.0},
+        },
+        [448] = {
+          {0.0, 57.0},
+        },
+        [449] = {
+          {0.0, 60.0},
+        },
+        [450] = {
+          {0.0, 60.0},
+        },
+        [451] = {
+          {0.0, 60.0},
+        },
+        [452] = {
+          {0.0, 60.0},
+        },
+        [460] = {
+          {95.0, 196.0},
+        },
+        [461] = {
+          {95.0, 196.0},
+        },
+        [462] = {
+          {95.0, 196.0},
+        },
+        [588] = {
+          {0.0, 158.0},
+        },
+        [589] = {
+          {0.0, 158.0},
+        },
+        [600] = {
+          {0.0, 218.0},
+        },
+        [601] = {
+          {0.0, 218.0},
+        },
+        [605] = {
+          {60.0, 137.0},
+        },
+        [606] = {
+          {60.0, 137.0},
+        },
+        [607] = {
+          {40.0, 100.0},
+        },
+        [608] = {
+          {40.0, 100.0},
+        },
+        [650] = {
+          {115.0, 170.0},
+        },
+        [660] = {
+          {130.0, 172.0},
+        },
+        [700] = {
+          {80.0, 107.0},
+        },
+      },
+      [520] = {
+        [0] = {
+          {0.0, 110.0},
+        },
+        [1] = {
+          {0.0, 110.0},
+        },
+        [2] = {
+          {0.0, 104.0},
+        },
+        [3] = {
+          {0.0, 104.0},
+        },
+        [4] = {
+          {0.0, 130.0},
+        },
+        [5] = {
+          {0.0, 130.0},
+        },
+        [16] = {
+          {0.0, 360.0},
+        },
+        [17] = {
+          {0.0, 360.0},
+        },
+        [18] = {
+          {0.0, 55.0},
+        },
+        [19] = {
+          {0.0, 55.0},
+        },
+        [40] = {
+          {0.0, 96.0},
+        },
+        [46] = {
+          {145.0, 176.0},
+        },
+        [47] = {
+          {145.0, 176.0},
+        },
+        [48] = {
+          {145.0, 176.0},
+        },
+        [49] = {
+          {145.0, 176.0},
+        },
+      },
+    },
+    pre = {
+      [14] = {
+        [42] = {
+          {0.0, 78.0},
+        },
+        [48] = {
+          {0.0, 80.0},
+        },
+        [50] = {
+          {0.0, 80.0},
+        },
+        [510] = {
+          {120.0, 215.0},
+        },
+        [511] = {
+          {120.0, 215.0},
+        },
+      },
+      [20] = {
+        [4] = {
+          {100.0, 150.0},
+        },
+        [66] = {
+          {10.0, 13.0},
+        },
+        [69] = {
+          {0.0, 57.0},
+        },
+        [70] = {
+          {0.0, 57.0},
+        },
+        [103] = {
+          {0.0, 96.0},
+        },
+        [105] = {
+          {0.0, 77.0},
+        },
+        [161] = {
+          {70.0, 126.0},
+        },
+        [162] = {
+          {70.0, 140.0},
+        },
+        [163] = {
+          {70.0, 182.0},
+        },
+        [164] = {
+          {70.0, 174.0},
+        },
+        [165] = {
+          {60.0, 85.0},
+        },
+        [166] = {
+          {70.0, 172.0},
+        },
+        [167] = {
+          {70.0, 158.0},
+        },
+        [168] = {
+          {70.0, 191.0},
+        },
+        [181] = {
+          {0.0, 230.0},
+        },
+        [182] = {
+          {0.0, 110.0},
+        },
+        [363] = {
+          {10.0, 106.0},
+        },
+        [650] = {
+          {105.0, 170.0},
+        },
+        [660] = {
+          {100.0, 172.0},
+        },
+        [700] = {
+          {70.0, 107.0},
+        },
+      },
+    },
+  },
+  knockdown_windows = {
+    [14] = {
+      [0] = {
+        DOWN_TO_ATTACK = {
+          {50.0, 145.0},
+        },
+        PRE_DOWN_TO_ATTACK = {
+          {40.0, 145.0},
+        },
+      },
+      [1] = {
+        DOWN_TO_ATTACK = {
+          {50.0, 147.0},
+        },
+        PRE_DOWN_TO_ATTACK = {
+          {40.0, 147.0},
+        },
+      },
+      [2] = {
+        DOWN_TO_ATTACK = {
+          {50.0, 177.0},
+        },
+        PRE_DOWN_TO_ATTACK = {
+          {40.0, 177.0},
+        },
+      },
+      [3] = {
+        DOWN_TO_ATTACK = {
+          {50.0, 177.0},
+        },
+        PRE_DOWN_TO_ATTACK = {
+          {40.0, 177.0},
+        },
+      },
+    },
+  },
+  boost_action_rows = {
+    [1001] = true,
+    [1002] = true,
+    [1003] = true,
+    [1008] = true,
+    [1010] = true,
+    [1011] = true,
+    [1012] = true,
+    [1014] = true,
+    [1015] = true,
+    [1016] = true,
+    [1018] = true,
+    [1019] = true,
+    [1020] = true,
+    [1021] = true,
+    [1022] = true,
+    [1023] = true,
+    [1024] = true,
+    [1025] = true,
+    [1026] = true,
+    [1027] = true,
+    [1028] = true,
+    [1029] = true,
+    [1030] = true,
+    [1031] = true,
+    [1032] = true,
+    [1035] = true,
+    [1036] = true,
+    [1037] = true,
+    [1038] = true,
+    [1040] = true,
+    [1045] = true,
+    [1046] = true,
+    [1047] = true,
+    [1048] = true,
+    [1061] = true,
+    [1062] = true,
+    [1063] = true,
+    [1064] = true,
+    [1115] = true,
+    [1122] = true,
+    [1132] = true,
+    [1136] = true,
+    [1137] = true,
+    [1151] = true,
+    [1152] = true,
+    [1153] = true,
+    [1154] = true,
+    [1158] = true,
+    [1159] = true,
+    [1163] = true,
+    [1167] = true,
+    [2000] = true,
+    [2001] = true,
+    [2002] = true,
+    [2003] = true,
+    [2004] = true,
+    [2005] = true,
+    [2006] = true,
+    [2007] = true,
+    [2008] = true,
+    [2009] = true,
+    [2010] = true,
+    [2011] = true,
+    [2012] = true,
+    [2013] = true,
+    [2014] = true,
+    [2015] = true,
+    [2016] = true,
+    [2017] = true,
+    [2021] = true,
+    [2025] = true,
+    [2026] = true,
+    [2027] = true,
+    [2028] = true,
+    [2029] = true,
+    [2033] = true,
+    [2035] = true,
+    [2037] = true,
+    [2039] = true,
+    [2041] = true,
+    [2043] = true,
+    [2044] = true,
+    [2046] = true,
+    [2047] = true,
+  },
+  below_boost_action = {
+    [1000] = "fall dodge sheathe slinger walk",
+    [1001] = "fall dodge sheathe slinger whetstone walk",
+    [1002] = "fall dodge sheathe slinger whetstone walk",
+    [1003] = "fall dodge sheathe slinger whetstone walk",
+    [1006] = "",
+    [1008] = "fall dodge sheathe slinger whetstone walk",
+    [1010] = "fall walk",
+    [1011] = "fall walk",
+    [1012] = "fall walk",
+    [1014] = "fall sheathe slinger whetstone aim walk",
+    [1015] = "fall sheathe slinger whetstone step walk",
+    [1016] = "fall sheathe slinger whetstone aim walk",
+    [1018] = "aim walk",
+    [1019] = "aim walk",
+    [1020] = "aim walk",
+    [1021] = "aim walk",
+    [1022] = "aim walk",
+    [1023] = "aim walk",
+    [1024] = "slinger walk",
+    [1025] = "slinger walk",
+    [1026] = "slinger walk",
+    [1027] = "slinger walk",
+    [1028] = "fall slinger walk",
+    [1029] = "fall slinger walk",
+    [1030] = "fall slinger walk",
+    [1031] = "fall slinger walk",
+    [1032] = "fall slinger walk",
+    [1035] = "slinger whetstone walk",
+    [1036] = "slinger whetstone walk",
+    [1037] = "slinger whetstone walk",
+    [1038] = "fall slinger walk",
+    [1040] = "fall slinger walk",
+    [1045] = "fall slinger whetstone walk",
+    [1046] = "fall slinger whetstone walk",
+    [1047] = "fall sheathe slinger whetstone aim walk",
+    [1048] = "sheathe walk",
+    [1061] = "fall sheathe walk",
+    [1062] = "fall sheathe walk",
+    [1063] = "fall sheathe slinger whetstone step walk",
+    [1064] = "fall sheathe slinger whetstone step walk",
+    [1115] = "",
+    [1122] = "",
+    [1132] = "",
+    [1136] = "fall sheathe slinger whetstone aim walk",
+    [1137] = "sheathe walk",
+    [1151] = "fall dodge sheathe slinger whetstone walk",
+    [1152] = "fall dodge sheathe slinger whetstone walk",
+    [1153] = "fall dodge sheathe slinger whetstone step walk",
+    [1154] = "fall sheathe slinger whetstone aim walk",
+    [1158] = "fall dodge sheathe slinger whetstone walk",
+    [1159] = "fall dodge sheathe slinger whetstone walk",
+    [1163] = "fall dodge sheathe slinger whetstone walk",
+    [1167] = "dodge sheathe slinger whetstone step walk",
+    [2000] = "fall dodge sheathe slinger whetstone walk",
+    [2001] = "fall dodge sheathe slinger whetstone walk",
+    [2002] = "fall dodge sheathe slinger whetstone walk",
+    [2003] = "fall dodge sheathe slinger whetstone walk",
+    [2004] = "fall dodge sheathe slinger whetstone walk",
+    [2005] = "fall dodge sheathe slinger whetstone walk",
+    [2006] = "fall dodge sheathe slinger whetstone walk",
+    [2007] = "fall dodge sheathe slinger whetstone walk",
+    [2008] = "fall dodge sheathe slinger whetstone walk",
+    [2009] = "fall dodge sheathe slinger whetstone walk",
+    [2010] = "fall dodge sheathe slinger whetstone walk",
+    [2011] = "fall dodge sheathe slinger whetstone walk",
+    [2012] = "fall dodge sheathe slinger whetstone walk",
+    [2013] = "walk",
+    [2014] = "fall dodge sheathe slinger whetstone walk",
+    [2015] = "fall dodge sheathe slinger whetstone walk",
+    [2016] = "fall dodge sheathe slinger whetstone walk",
+    [2017] = "fall dodge sheathe slinger whetstone walk",
+    [2021] = "fall dodge sheathe slinger whetstone walk",
+    [2025] = "fall dodge sheathe slinger whetstone walk",
+    [2026] = "fall dodge sheathe slinger whetstone walk",
+    [2027] = "fall dodge sheathe slinger whetstone walk",
+    [2028] = "fall dodge sheathe slinger whetstone walk",
+    [2029] = "fall dodge sheathe slinger whetstone walk",
+    [2033] = "fall dodge sheathe slinger whetstone walk",
+    [2035] = "fall dodge sheathe slinger whetstone walk",
+    [2037] = "fall dodge sheathe slinger whetstone walk",
+    [2039] = "fall dodge sheathe slinger whetstone walk",
+    [2041] = "fall dodge sheathe slinger whetstone walk",
+    [2043] = "fall dodge sheathe slinger whetstone walk",
+    [2044] = "fall dodge sheathe slinger whetstone walk",
+    [2046] = "slinger walk",
+    [2047] = "slinger walk",
+  },
+  gesture_blend = {
+    fade = 1.0,
+    joints = {
+      {935285574, 1.0},
+      {3946539076, 0.6},
+      {3276980779, 0.25},
+      {1518327321, 1.0},
+      {581854075, 1.0},
+      {1345121450, 1.0},
+      {1913148385, 1.0},
+      {1138773017, 1.0},
+      {608343916, 1.0},
+      {2725057162, 1.0},
+      {767461792, 1.0},
+      {1951860438, 0.8},
+      {1091167843, 0.3},
+      {3992101857, 0.1},
+      {1549972489, 0.0},
+    },
+  },
+  gesture_sounds = {
+    [0] = {8.0, 2210627607},
+    [4] = {4.0, 1025126091},
+  },
+  sound_curves = {
+    boost_action = {
+      own = {
+        {0, 1, 0, 0, 0},
+        {1, 1, 0, 2, 0},
+      },
+      ending = {},
+    },
+    finish = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    renzoku = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    renzoku_finish = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    close_move = {
+      own = {},
+      ending = {},
+    },
+    close_slash = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    close_hit = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    double_slash = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    down_sheathe = {
+      own = {
+        {1, 1, 0, 2, 0},
+      },
+      ending = {},
+    },
+    iai_instant = {
+      own = {
+        {1, 1, 0, 2, 0},
+        {2, 0, 0, 1, 0},
+      },
+      ending = {},
+    },
+    boost_on = {
+      own = {},
+      ending = {},
+    },
   },
   guide = {
     ids = {
@@ -6245,19 +7802,17 @@ return {
   },
   resource = {
     bank = "Ascendance/Player/Wp03/wp03_ascendance.motbank",
-    list = "Ascendance/Player/Wp03/wpEX03_00.motlist",
   },
   sheathed = {
     boost_on = {
-      frames = 129.0,
-      trigger = 23.0,
       sound = {5.0, 2210627607},
-      fade = {47.0, 91.0},
+      speed = 3.0,
       layers = {
         {
           motion = 14,
           mask = 5,
           add = false,
+          special = 1.0,
           connect = {
             start = 0,
             frames = 10,
@@ -6272,6 +7827,7 @@ return {
           motion = 13,
           mask = 9,
           add = false,
+          special = 1.0,
           connect = {
             start = 0,
             frames = 10,
@@ -6286,6 +7842,7 @@ return {
           motion = 15,
           mask = 4,
           add = false,
+          special = 0.5,
           connect = {
             start = 0,
             frames = 10,
@@ -6300,6 +7857,7 @@ return {
           motion = 12,
           mask = 12,
           add = true,
+          special = 0.5,
           connect = {
             start = 0,
             frames = 10,
@@ -6314,6 +7872,7 @@ return {
           motion = 11,
           mask = 1,
           add = true,
+          special = 0.5,
           connect = {
             start = 0,
             frames = 10,
@@ -6327,15 +7886,14 @@ return {
       },
     },
     boost_off = {
-      frames = 130.0,
-      trigger = 18.0,
       sound = nil,
-      fade = {47.0, 75.0},
+      speed = 3.0,
       layers = {
         {
           motion = 8,
           mask = 5,
           add = false,
+          special = 1.0,
           connect = {
             start = 0,
             frames = 10,
@@ -6350,6 +7908,7 @@ return {
           motion = 7,
           mask = 9,
           add = false,
+          special = 1.0,
           connect = {
             start = 0,
             frames = 10,
@@ -6364,6 +7923,7 @@ return {
           motion = 9,
           mask = 4,
           add = false,
+          special = 1.0,
           connect = {
             start = 0,
             frames = 10,
@@ -6378,6 +7938,7 @@ return {
           motion = 6,
           mask = 12,
           add = true,
+          special = 0.5,
           connect = {
             start = 0,
             frames = 10,
@@ -6392,6 +7953,7 @@ return {
           motion = 5,
           mask = 1,
           add = true,
+          special = 0.5,
           connect = {
             start = 0,
             frames = 10,
@@ -6405,6 +7967,75 @@ return {
       },
     },
     bank = 506,
+    windows = {
+      [0] = {
+        [55] = {
+          {0.0, 220.0},
+        },
+        [56] = {
+          {0.0, 156.0},
+        },
+        [57] = {
+          {0.0, 114.0},
+        },
+        [58] = {
+          {0.0, 114.0},
+        },
+        [59] = {
+          {0.0, 40.0},
+        },
+        [60] = {
+          {0.0, 40.0},
+        },
+        [140] = {
+          {0.0, 81.0},
+        },
+        [143] = {
+          {0.0, 97.0},
+        },
+      },
+      [1] = {
+        [55] = {
+          {0.0, 220.0},
+        },
+        [56] = {
+          {0.0, 156.0},
+        },
+        [57] = {
+          {0.0, 114.0},
+        },
+        [58] = {
+          {0.0, 114.0},
+        },
+        [59] = {
+          {0.0, 40.0},
+        },
+        [60] = {
+          {0.0, 40.0},
+        },
+        [140] = {
+          {0.0, 81.0},
+        },
+        [143] = {
+          {0.0, 97.0},
+        },
+      },
+      [18] = {
+        [0] = {
+          {65.0, 160.0},
+        },
+      },
+      [56] = {
+        [438] = {
+          {50.0, 160.0},
+        },
+      },
+      [57] = {
+        [438] = {
+          {50.0, 160.0},
+        },
+      },
+    },
   },
   sub_connect = {
     [0] = {

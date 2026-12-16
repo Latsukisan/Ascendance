@@ -453,6 +453,7 @@ return {
       times = 3,
     },
   },
+  armor_rate = 0.3,
   small_monster_sharpness = 0.5,
   key_lag = {
     weapon_off = 0.06,

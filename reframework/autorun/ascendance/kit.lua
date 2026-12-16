@@ -137,7 +137,6 @@ local API = core.api {
 }
 
 local FRONT = core.enum("ace.AceUtil.DIR4_FBLR", "F")
-local ARMOR_RATE = 0.3                      -- _HyperArmor_DamageRedureRate_Sp
 local SUB_ACTION_WAIT = 0.166 -- seconds, HunterCharacter.changeActionRequest (beta 0x6179e2, base 0x86609c4)
 local DRAW_PRESS = core.enum("app.PlayerCommand.TYPE", "WEAPON_ON")
 local MOVING_DRAW_PRESS = core.enum("app.PlayerCommand.TYPE", "WEAPON_MOVE_ON")
@@ -525,7 +524,7 @@ function kit.armor(p, amount)
         return
     end
 
-    amount = amount or ARMOR_RATE
+    amount = amount or common.armor_rate
     local rate = rates[amount]
 
     if not rate then
@@ -566,10 +565,16 @@ function kit.mark(p, at, upcoming)
     end
 end
 
--- Signed angle in degrees from the hunter's facing to `way`, on the ground plane. Positive is the beta's turn state
--- L, negative is R.
-function kit.angle_to(p, way)
-    local forward = API.object and p.hunter:call(API.object):call(API.transform):call(API.forward)
+-- Stick direction in world space of this frame, nil without stick input.
+function kit.stick_dir(p)
+    local input = p.hunter:call(API.context):call(API.command_result)
+    return input:get_field("_IsEnableLStick") == true and input:get_field("_InputWorldDir") or nil
+end
+
+-- Signed angle in degrees from the hunter's facing (or `from`) to `way`, on the ground plane. Positive is the beta's
+-- turn state L, negative is R.
+function kit.angle_to(p, way, from)
+    local forward = from or (API.object and p.hunter:call(API.object):call(API.transform):call(API.forward))
     if not way or not forward then
         return nil
     end

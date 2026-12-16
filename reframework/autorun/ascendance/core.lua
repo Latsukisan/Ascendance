@@ -124,7 +124,6 @@ local API = core.api {
     get_bank = { "via.motion.Motion", "getDynamicMotionBank(System.Int32)" },
     set_bank = { "via.motion.Motion", "setDynamicMotionBank(System.Int32, via.motion.DynamicMotionBank)" },
     setup_banks = { "via.motion.Motion", "setupMotionBank()" },
-    find_bank = { "via.motion.Motion", "findMotionBank(System.UInt32)" },
     bank_resource = { "via.motion.DynamicMotionBank", "get_MotionBank()" },
     set_bank_resource = { "via.motion.DynamicMotionBank", "set_MotionBank(via.motion.MotionBankResourceHolder)" },
     layer_bank = { "via.motion.TreeLayer", "get_MotionBankID()" },
@@ -619,6 +618,13 @@ function core.met(track, filters)
     return (track.when == nil or any(track.when)) and not (track.unless ~= nil and any(track.unless))
 end
 
+local bank_slot -- of the mod's bank
+
+-- An event that ends cuts the list back to its length before the event (base game 0x3e2c0e1).
+function core.bank_lost(motion)
+    return bank_slot ~= nil and motion:call(API.bank_count) <= bank_slot
+end
+
 -- Adds a .motbank to a Motion component as an extra bank. Safe to call again. There is one such bank per hunter, so
 -- another weapon's is replaced: it may use the same bank ids.
 function core.attach_bank(motion, resource_path)
@@ -629,12 +635,12 @@ function core.attach_bank(motion, resource_path)
         local bank = motion:call(API.get_bank, slot)
         local holder = bank and bank:call(API.bank_resource)
         local path = holder and holder:call("get_ResourcePath")
-        if path and path:lower() == resource_path:lower() then
-            return true
-        end
-
         if path and path:lower():find("^ascendance/") then
-            mine = bank
+            mine, bank_slot = bank, slot
+
+            if path:lower() == resource_path:lower() then
+                return true
+            end
         end
     end
 
@@ -654,6 +660,7 @@ function core.attach_bank(motion, resource_path)
     motion:call(API.set_bank_count, count + 1)
     motion:call(API.set_bank, count, bank)
     motion:call(API.setup_banks)
+    bank_slot = count
     return true
 end
 
