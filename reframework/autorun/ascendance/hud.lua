@@ -294,7 +294,7 @@ local function draw_guides(weapon)
     end
 end
 
-local params, sent, panels
+local params, sent, panel_cache
 local gauge, timer -- displayed values, they move toward the real ones
 local mode, stock, opener, smooth
 local window, state, drawn -- the root window, the gauge's WAIT, OPEN, VISIBLE or CLOSE, whether its object is drawn
@@ -303,7 +303,7 @@ local seen -- the guide row the gauge compared last
 
 -- A new gauge fills from empty (weaponGUIHudAwake, beta 0x18cb390).
 local function reset()
-    params, sent, panels = {}, {}, {}
+    params, sent, panel_cache = {}, {}, {}
     gauge = { value = 0, from = 0, target = 0, time = 0 }
     timer = { value = 0, from = 0, target = 0, time = 0 }
     mode, stock, opener, smooth = nil, nil, nil, 0.1
@@ -380,7 +380,7 @@ local PANEL = {
 }
 
 local function panel(name)
-    local found = panels[name]
+    local found = panel_cache[name]
     if found == nil then
         local path = PANEL[name]
         if not path then
@@ -390,7 +390,7 @@ local function panel(name)
 
         local view = GUIDE.child and API.view and hud.gui:call(API.view)
         found = view and type(path) == "string" and (find(view, path) or find(view, "RootWindow/" .. path)) or false
-        panels[name] = found
+        panel_cache[name] = found
     end
 
     return found

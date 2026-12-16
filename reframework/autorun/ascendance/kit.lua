@@ -1024,6 +1024,12 @@ function kit.new(wp, data, spec)
             press.moved = true -- cPlayerCommandInput.onActionChanged
         end
 
+        -- LateUpdateBehavior also runs on frames without a command update.
+        if input == NOTHING then
+            wp.kept[command] = press
+            return false
+        end
+
         if not press and input.pushed and section > 0 then
             press = { section = section }
         end

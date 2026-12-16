@@ -2508,6 +2508,7 @@ local function boosted_tracks(p)
 end
 
 function wp03.update(p, dt)
+    wp03.trigger_row, wp03.window = false, false
     core.guard("start turn", reset_start_turns, p)
 
     if not parts.on_action(p, "cMikiriSlash", "cKijinCharge", "cKijinChargeWalk", "cKijinChargeWalkStop") then
@@ -2598,8 +2599,7 @@ function wp03.update(p, dt)
     parts.inputs(p)
     parts.boost_on(p)
     parts.boost_over(p)
-    wp03.rush, wp03.slide, wp03.back, wp03.trigger_row = nil, nil, nil, false
-    wp03.window, wp03.speed_now = false, nil
+    wp03.rush, wp03.slide, wp03.back, wp03.speed_now = nil, nil, nil, nil
     parts.ask()
     rules(p, dt)
     aim_turn(p)
@@ -2615,6 +2615,7 @@ end
 
 function wp03.leave()
     core.guard("start turn", reset_start_turns)
+    wp03.trigger_row, wp03.window = false, false
     wp03.rush, wp03.slide, wp03.back = nil, nil, nil
     wp03.charge_loop, wp03.quick_charge, wp03.short_until = nil, nil, nil
     wp03.host, wp03.gesture, wp03.sheathed, wp03.ready, wp03.curves = nil, nil, nil, false, nil
@@ -2816,6 +2817,7 @@ end
 
 wp03.guide_rules = data.guide
 wp03.guide_type = core.enum("app.ACTION_GUIDE_VIEW_PARAM_TYPE", "WP03")
+wp03.guide_by_id = kit.set(data.guide.ids.WP03_EXP_TRIGGER_BOOST, data.guide.ids.WP03_EXP_BOOST_RENZOKU_SLASH_GUIDE)
 
 local function guide_now(p, category, index)
     local ids, host = data.guide and data.guide.ids, wp03.host

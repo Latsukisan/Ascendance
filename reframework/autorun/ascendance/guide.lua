@@ -7,6 +7,7 @@ local guide = {}
 local API = core.api {
     update = { "app.cGUIActionGuideController", "update()" },
     view = { "app.cGUIActionGuideController", "updateActionGuideViewParam()" },
+    red = { "app.cActionGuideUniqueParam_Wp03", "get_IsRedAura()" },
     info = { "app.HunterCharacter", "get_CurrentActionInfo()" },
     sub_info = { "app.HunterCharacter", "get_CurrentSubActionInfo()" },
     prev_info = { "app.HunterCharacter", "get_PrevActionInfo()" },
@@ -175,7 +176,7 @@ local function same_keys(keys, wanted, invalid)
 
     for i = 0, keys:get_size() - 1 do
         local key = number(keys:get_element(i))
-        if key ~= invalid then
+        if key ~= invalid and not (key == 0xFFFFFFFF and invalid == -1) then
             n = n + 1
             if key ~= nil and key ~= wanted[n] then
                 return false
@@ -196,6 +197,8 @@ end
 function guide.visible(weapon, when)
     if when == "trigger" then
         return weapon.trigger_row == true
+    elseif when == "notrigger" then
+        return weapon.trigger_row ~= true
     end
 
     local boosted = boost.active and not weapon.trigger_row
@@ -205,6 +208,20 @@ function guide.visible(weapon, when)
     end
 
     return boosted
+end
+
+local function matches_variant(param, view, row)
+    if row.view and number(view:get_field("ViewType")) ~= row.view then
+        return false
+    end
+
+    if row.red ~= nil then
+        local unique = param:get_field("UniqueParam")
+        return API.red and unique and unique:get_type_definition():is_a("app.cActionGuideUniqueParam_Wp03")
+            and unique:call(API.red) == row.red
+    end
+
+    return true
 end
 
 -- param is an app.ACTION_GUIDE_PL_PARAM, its rows are app.ACTION_GUIDE_VIEW_PARAM
@@ -217,7 +234,9 @@ local function hide(param, weapon, rules)
         local view = views:get_element(i)
         for _, row in ipairs(view and rows or {}) do
             if view:get_field("ActionGuideID") == row.transition and not guide.visible(weapon, row.when)
-                and same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid)
+                and matches_variant(param, view, row)
+                and (weapon.guide_by_id and weapon.guide_by_id[row.transition]
+                    or same_keys(view:get_field("PadKeys"), row.keys, rules.pad_invalid))
                 and same_press(view, row.input) then
                 view:set_field("ViewType", 0) -- only hidden for this frame, the game refills it
                 hidden[#hidden + 1] = view

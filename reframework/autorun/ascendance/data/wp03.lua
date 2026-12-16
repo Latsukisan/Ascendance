@@ -7645,11 +7645,6 @@ return {
           keys = {0},
         },
         {
-          transition = 850992256,
-          when = "noboost",
-          keys = {0},
-        },
-        {
           transition = 28580,
           when = "boost",
           keys = {0},
@@ -7663,11 +7658,6 @@ return {
         },
         {
           transition = 1472591744,
-          when = "noboost",
-          keys = {0},
-        },
-        {
-          transition = 850992256,
           when = "noboost",
           keys = {0},
         },
@@ -7688,11 +7678,6 @@ return {
           when = "noboost",
           keys = {0},
         },
-        {
-          transition = 850992256,
-          when = "noboost",
-          keys = {0},
-        },
       },
       [1472591744] = {
         {
@@ -7702,11 +7687,6 @@ return {
         },
         {
           transition = -1065507968,
-          when = "noboost",
-          keys = {0},
-        },
-        {
-          transition = -1171603968,
           when = "noboost",
           keys = {0},
         },
@@ -7728,11 +7708,6 @@ return {
           keys = {0},
         },
         {
-          transition = -1171603968,
-          when = "noboost",
-          keys = {0},
-        },
-        {
           transition = 4982,
           when = "boost",
           keys = {0},
@@ -7744,12 +7719,38 @@ return {
           when = "trigger",
           keys = {3},
         },
+        {
+          transition = -1559988736,
+          when = "trigger",
+          keys = {2, 7},
+          view = 2,
+        },
+        {
+          transition = -1559988736,
+          when = "notrigger",
+          keys = {2, 7},
+          view = 1,
+          red = true,
+        },
       },
       [-2117234688] = {
         {
           transition = 21939,
           when = "trigger",
           keys = {3},
+        },
+        {
+          transition = -1559988736,
+          when = "trigger",
+          keys = {2, 7},
+          view = 2,
+        },
+        {
+          transition = -1559988736,
+          when = "notrigger",
+          keys = {2, 7},
+          view = 1,
+          red = true,
         },
       },
       [911617792] = {
@@ -7764,7 +7765,7 @@ return {
           keys = {0},
         },
         {
-          transition = 1927826048,
+          transition = -1065507968,
           when = "noboost",
           keys = {0},
         },
@@ -7774,6 +7775,19 @@ return {
           transition = 21939,
           when = "trigger",
           keys = {3},
+        },
+        {
+          transition = -1559988736,
+          when = "trigger",
+          keys = {2, 7},
+          view = 2,
+        },
+        {
+          transition = -1559988736,
+          when = "notrigger",
+          keys = {2, 7},
+          view = 1,
+          red = true,
         },
       },
     },
