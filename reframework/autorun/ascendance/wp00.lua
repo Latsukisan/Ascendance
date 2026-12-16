@@ -2250,7 +2250,9 @@ function wp00.update(p, dt)
         end
 
         if leap_allowed(p) then
-            if parts.boost_idle(p, nil) or parts.boost_window(p, cancel, flags) then
+            -- cSpiritSideSlashCloseMove buffers the chord but has no leap row (beta 0x7194600).
+            local leap = parts.boost_idle(p, nil) or parts.boost_window(p, cancel, flags)
+            if leap and wp00.move ~= "side_dash" then
                 return wp00.start(p, "leap")
             elseif parts.chord_first(p, cancel) then
                 wp00.both = false
