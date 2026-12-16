@@ -805,10 +805,8 @@ local function late_press(args)
     return short and core.keep(p, "KEEP_ATTACK_SP") and sdk.to_managed_object(args[2]) or nil
 end
 
--- During the multislash's hops the stick adds to the movement direction, so adjustMotionRootDelta's argument is
--- changed before the call:
--- delta = (unit(delta) + unit(stick)) * min(|sum|, |delta|) * _MoveInputAddRate, on the ground plane.
 local VEC3 = sdk.find_type_definition("via.vec3")
+local EPSILON = 2 ^ -23 -- FLT_EPSILON, adjustMotionRootDelta (beta 0x5a803e)
 
 local function rush_move(args)
     local stick, back, p = wp03.rush or wp03.slide, wp03.back, core.player
@@ -830,28 +828,34 @@ local function rush_move(args)
         return
     end
 
-    local length, tilt = math.sqrt(x * x + z * z), math.sqrt(stick.x * stick.x + stick.z * stick.z)
-    if length < 1e-6 or tilt < 1e-6 then
-        return
-    end
+    local distance2 = x * x + z * z
+    local tilt2 = stick.x * stick.x + stick.z * stick.z
 
     if not wp03.rush then
-        -- Double Slash while aiming: same distance, but level and in the direction the stick had at the start
+        local tilt = math.sqrt(tilt2)
+        if math.sqrt(distance2) < 1e-6 or tilt < 1e-6 then
+            return
+        end
+
+        -- Double Slash projects the full distance onto the initial stick direction.
         local y = sdk.get_native_field(args[3], VEC3, "y")
-        local all = math.sqrt(length * length + y * y)
+        local all = math.sqrt(distance2 + y * y)
         sdk.set_native_field(args[3], VEC3, "x", stick.x / tilt * all)
         sdk.set_native_field(args[3], VEC3, "y", 0.0)
         sdk.set_native_field(args[3], VEC3, "z", stick.z / tilt * all)
         return
     end
 
-    local sx, sz = x / length + stick.x / tilt, z / length + stick.z / tilt
-    local sum = math.sqrt(sx * sx + sz * sz)
-    if sum < 1e-6 then
+    tilt2 = tilt2 + stick.y * stick.y
+    if distance2 <= EPSILON or tilt2 < EPSILON then
         return
     end
 
-    local scale = math.min(sum, length) * P.rush_move_rate
+    local length, tilt = math.sqrt(distance2), math.sqrt(tilt2)
+    local sx, sz = x / length + stick.x / tilt, z / length + stick.z / tilt
+    local sy = stick.y / tilt
+    local sum = math.sqrt(sx * sx + sy * sy + sz * sz)
+    local scale = sum < EPSILON and 0 or math.min(sum, length) * P.rush_move_rate
     sdk.set_native_field(args[3], VEC3, "x", sx * scale)
     sdk.set_native_field(args[3], VEC3, "z", sz * scale)
 end
@@ -2610,6 +2614,7 @@ end
 -- Another weapon is in hand now.
 function wp03.leave()
     core.guard("start turn", reset_start_turns)
+    wp03.rush, wp03.slide, wp03.back = nil, nil, nil
     wp03.host, wp03.gesture, wp03.sheathed, wp03.ready, wp03.curves = nil, nil, nil, false, nil
     wp03.boost_press, wp03.refused, wp03.kept = nil, false, {}
 
