@@ -6,6 +6,7 @@ Current status:
 - Boost system (gauge, Boost Bracer, HUD, sounds, effects).
 - Great Sword (Wp00) moves.
 - Long Sword (Wp03) moves.
+- Insect Glaive (Wp10) moves.
 
 ## Install
 
@@ -32,7 +33,8 @@ Alternatively, Disable the mod from *Script Generated UI → Ascendance* in the 
 | Boost Action | hold R1, press Triangle + Circle (keyboard: `Z`) |
 | Boost Trigger | R1 while the boost bracer sparkles and Boost is off |
 
-Boost has no manual off in the beta: it ends when its timer runs out.
+Boost has no manual off in the beta: it ends when its timer runs out.  
+These buttons can be re-mapped from the REFramework menu: *Script Generated UI → Ascendance*.
 
 ## License
 
