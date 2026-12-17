@@ -203,7 +203,7 @@ local COMMAND = {} -- app.PlayerCommand.TYPE values, these follow the player's k
 
 for _, name in ipairs({ "DODGE", "ATTACK_00", "ATTACK_01", "ATTACK_00_01", "ATTACK_SP", "ATTACK_SP_B",
     "ATTACK_SP_00", "ATTACK_SP_00_01", "ATTACK_SP_01", "ATTACK_SP_02", "AIM_SP_B", "KEEP_ATTACK_00", "KEEP_ATTACK_01",
-    "KEEP_ATTACK_SP", "KEEP_ATTACK_SP_B", "KEEP_ATTACK_SP_SP_B", "AIM", "WEAPON_OFF", "WEAPON_MOVE_OFF",
+    "KEEP_ATTACK_SP", "KEEP_ATTACK_SP_B", "KEEP_ATTACK_SP_SP_B", "ATTACK_SP_RELEASE", "AIM", "WEAPON_OFF", "WEAPON_MOVE_OFF",
     "WEAPON_OFF_DASH", "WEAPON_MOVE_OFF_DASH", "WP_ON_SLINGER_SHOOT" }) do
     COMMAND[name] = core.enum("app.PlayerCommand.TYPE", name)
 end
@@ -451,6 +451,24 @@ function core.live_action(hunter, sub)
     return sdk.get_native_field(id, ACTION_ID, "_Category"), sdk.get_native_field(id, ACTION_ID, "_Index")
 end
 
+function core.optional_action(value)
+    if value and value:get_field("_HasValue") then
+        local id = value:get_field("_Value")
+        return id:get_field("_Category"), id:get_field("_Index")
+    end
+end
+
+function core.nullable_vec3(value)
+    local arg = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.vec3>"))
+
+    if value then
+        arg:set_field("_HasValue", true)
+        arg:set_field("_Value", value)
+    end
+
+    return arg
+end
+
 local function action_id(category, index)
     local key = category * 100000 + index
     local id = ids[key]
@@ -463,6 +481,8 @@ local function action_id(category, index)
 
     return id
 end
+
+core.action_id = action_id
 
 function core.request_action(hunter, category, index)
     return hunter:call(API.request, LAYER_BASE, action_id(category, index), false) == true
@@ -477,7 +497,7 @@ end
 function core.vibrate(guid)
     local manager = sdk.get_managed_singleton("app.AppPadVibrationManager")
     if manager and API.vibration and guid then
-        local nowhere = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.vec3>"))
+        local nowhere = core.nullable_vec3()
         manager:call(API.vibration, guid, nil, nil, nowhere, false)
     end
 end

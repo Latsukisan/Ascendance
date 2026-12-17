@@ -272,11 +272,11 @@ end
 -- A cancel index of the game by the name of its constant: whether its pre-cancel and its cancel window are open.
 local weapon_indexes = {}
 
-local function game_window(p, name)
+function kit.game_window(p, name, owner)
     local index = weapon_indexes[name]
 
     if not index then
-        local constant = sdk.find_type_definition("app.motion_track.WpCancelBase"):get_field(name):get_data(nil)
+        local constant = sdk.find_type_definition(owner or "app.motion_track.WpCancelBase"):get_field(name):get_data(nil)
         index = ValueType.new(sdk.find_type_definition("app.ACTION_CANCEL_INDEX"))
 
         for _, field in ipairs({ "_ActionLayer", "_CancelIndex", "_MotionSequenceID", "_GroupBit" }) do
@@ -714,6 +714,7 @@ local PRESSES = {
     WEAPON_OFF_DASH = { KEY_DASH },
     WEAPON_MOVE_OFF_DASH = { KEY_DASH },
     WP_ON_SLINGER_SHOOT = { KEY_DRAWN_SLINGER },
+    BOOST_TRIGGER = { KEY_ATTACK_SP_B },
     BOOST_ACTION_SINGLE = { KEY_ATTACK_00, KEY_ATTACK_01, held = KEY_ATTACK_SP_B, new = true },
     BOOST_GUARD = { KEY_ATTACK_SP_B, held = KEY_ATTACK_SP, new = true },
 }
@@ -1228,7 +1229,7 @@ function kit.new(wp, data, spec)
 
     -- cWpOffJudge (base game 0x9aefea0, beta 0xfb2450)
     function late.sheathe(p, use, kind)
-        local pre, open = game_window(p, "CancelIndex_WpOff")
+        local pre, open = kit.game_window(p, "CancelIndex_WpOff")
         local stay, move = parts.taken(p, "WEAPON_OFF", pre, open), parts.taken(p, "WEAPON_MOVE_OFF", pre, open)
         local held_stay, held_move = core.command(p, "WEAPON_OFF_DASH"), core.command(p, "WEAPON_MOVE_OFF_DASH")
         local dash_stay = parts.taken(p, "WEAPON_OFF_DASH", pre, open) or (open and held_stay)
@@ -1264,7 +1265,7 @@ function kit.new(wp, data, spec)
 
     -- cWpUseItemJudge (beta 0x1310620) and the whetstone's case (0x76bd4c0)
     function late.whetstone(p, use, kind)
-        local pre, open = game_window(p, "CancelIndex_Item")
+        local pre, open = kit.game_window(p, "CancelIndex_Item")
 
         if kind then
             local id = use:get_field("ItemID")
@@ -1287,7 +1288,7 @@ function kit.new(wp, data, spec)
 
     -- cSlingerShootJudge (base game 0x9775f00)
     function late.slinger(p)
-        local pre, open = game_window(p, "CancelIndex_SlingerShoot")
+        local pre, open = kit.game_window(p, "CancelIndex_SlingerShoot")
         local taken = parts.taken(p, "WP_ON_SLINGER_SHOOT", pre, open)
         local ammo = p.hunter:call(API.slinger_ammo)
 
@@ -2260,17 +2261,19 @@ function kit.key_lags(p)
 
     table.insert(pads, keys_of(manager:get_field("_EmptyPlayerInput")))
 
-    local function both(key)
+    -- setupDodgeKeyLagTime (merged 0xaacf580, pad 0xdb6c8a0)
+    local function dodge(key)
+        if weapon == LONG_SWORD or weapon == INSECT_GLAIVE then
+            lag(key(KEY_DODGE), core.cfg.evade_input == 1 and 0 or sp)
+        end
+    end
+
+    local function weapon_keys(key)
         lag(key(KEY_WEAPON_OFF), weapon == SWORD_AND_SHIELD and math.max(sp, off) or off)
         lag(key(KEY_SIT), weapon == INSECT_GLAIVE and sp or 0)
 
         if weapon == GREAT_SWORD then
             lag(key(KEY_SLINGER), attack)
-        end
-
-        -- the beta's option "Evasion Input Settings for Weapons", Type 2 (setupDodgeKeyLagTime 0xaacf580, 0xdb6c8a0)
-        if weapon == LONG_SWORD then
-            lag(key(KEY_DODGE), core.cfg.evade_input == 1 and 0 or sp)
         end
     end
 
@@ -2280,26 +2283,28 @@ function kit.key_lags(p)
         lag(pad(KEY_WEAPON_SP_ON), lagged_source and source:read_float(LAG_TIME) or 0)
     end
 
-    if style ~= MOUSE_STYLE and style ~= MONGOLIAN_STYLE then
-        for _, key in ipairs(pads) do
-            both(key)
+    local merged
+
+    if style == MOUSE_STYLE or style == MONGOLIAN_STYLE then
+        merged = keys_of(p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController")
+            and p.commands:get_field("_MergedVirtualInput") or nil)
+        weapon_keys(merged)
+        dodge(merged)
+    end
+
+    for _, key in ipairs(pads) do
+        if not merged then
+            weapon_keys(key)
             lag(key(KEY_CAMERA_LOCK), off)
             lag(key(KEY_DRAWN_SLINGER), off)
-            bowgun_draw(key, key)
         end
 
-        kit.boost_lag = common.key_lag.weapon_off -- BOOST_ONOFF_L/R
-    else
-        local merged = keys_of(p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController")
-            and p.commands:get_field("_MergedVirtualInput") or nil)
-        both(merged)
-
-        for _, key in ipairs(pads) do
-            bowgun_draw(key, merged) -- the beta writes the pad input's key here
-        end
-
-        kit.boost_lag = common.key_lag.boost_weapon_off
+        -- PlayerUtil.resetDodgeKeyLagTime (0xdfd09a0) updates the pad after the merged input.
+        dodge(key)
+        bowgun_draw(key, merged or key)
     end
+
+    kit.boost_lag = merged and common.key_lag.boost_weapon_off or common.key_lag.weapon_off
 end
 
 function kit.restore_lags()

@@ -22,6 +22,9 @@ local API = core.api {
     set_resource = { "via.effect.EffectPlayer", "set_Resource(via.effect.EffectResourceHolder)" },
     set_action = { "via.effect.EffectPlayer", "set_Action(via.effect.PlayerAction)" },
     auto_start = { "via.effect.EffectPlayer", "set_AutoStart(System.Boolean)" },
+    group_count = { "via.effect.EffectPlayer", "setGroupNamesCount(System.UInt64)" },
+    group = { "via.effect.EffectPlayer", "setGroupNames(System.UInt64, via.effect.GroupName)" },
+    group_name = { "via.effect.GroupName", "set_Name(System.String)" },
     state = { "via.effect.EffectPlayer", "get_State()" },
     add_extern = { "via.effect.EffectPlayer", "addExternParameter(via.effect.ExternParameter)" },
     get_extern = { "via.effect.EffectPlayer", "getExternParameter(System.String)" },
@@ -143,6 +146,13 @@ local function make(handle, spec)
 
     player:call(API.set_resource, holder)
 
+    if spec.group and API.group and API.group_count and API.group_name then
+        local group = sdk.create_instance("via.effect.GroupName"):add_ref()
+        group:call(API.group_name, spec.group)
+        player:call(API.group_count, 1)
+        player:call(API.group, 0, group)
+    end
+
     if spec.externs and API.add_extern and API.extern_name and API.extern_color and COLOR then
         core.guard("effect parameters", externs, player, spec.externs, spec.switches)
     end
@@ -168,6 +178,15 @@ end
 -- Until it has ended. One that was just asked for counts.
 function fx.alive(handle)
     return handle ~= nil and (handle.player ~= nil or handle.spec ~= nil)
+end
+
+function fx.set_value(handle, name, value)
+    if handle and handle.player and API.get_extern and can_type() then
+        local parameter = handle.player:call(API.get_extern, name)
+        if parameter then
+            parameter:write_float(VALUE, value)
+        end
+    end
 end
 
 -- Turns a switch of a running effect on or off, the way the game does it (base game 0x9c2a339).

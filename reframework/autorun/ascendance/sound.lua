@@ -264,6 +264,10 @@ function sound.update(p, weapon)
     sound.checked, sound.weapon = p.hunter, weapon
     local wanted, lists = {}, { { ROOT .. weapon.file, "soundlib.SoundTriggerInfoListData", weapon.trigger } }
 
+    if weapon.insect then
+        lists[#lists + 1] = { ROOT .. weapon.insect.file, "soundlib.SoundTriggerInfoListData", weapon.insect.trigger }
+    end
+
     for _, list in ipairs(LISTS) do
         lists[#lists + 1] = list
     end
@@ -285,10 +289,14 @@ function sound.update(p, weapon)
         end
     end
 
-    if API.banks and API.bank_path and not has_bank(container, weapon.bank) then
-        local data = sdk.create_userdata("soundlib.SoundBankListData", ROOT .. weapon.media)
-        if data then
-            container:call(API.load, data:add_ref())
+    if API.banks and API.bank_path then
+        for _, bank in ipairs({ weapon, weapon.insect }) do
+            if not has_bank(container, bank.bank) then
+                local data = sdk.create_userdata("soundlib.SoundBankListData", ROOT .. bank.media)
+                if data then
+                    container:call(API.load, data:add_ref())
+                end
+            end
         end
     end
 end

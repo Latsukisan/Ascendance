@@ -25,6 +25,11 @@ local API = core.api {
 }
 
 local PLAY = core.api {
+    caption = { "app.GUI600200PartsCaption", "setCaption(app.user_data.WeaponTutorial.cData)" },
+    set_movie = { "app.user_data.WeaponTutorial.cData", "set_CaptionMovie(app.ActionGuidanceMovie.ID)" },
+    movie_id = { "app.user_data.ActionGuidanceMovieData.cData", "set_Id(app.ActionGuidanceMovie.ID)" },
+    settings = { "app.VariousDataManager", "get_Setting()" },
+    movies = { "app.user_data.VariousDataManagerSetting", "get_ActionGuidanceMovieData()" },
     tabs = { "app.GUI600200PartsContentsList", "setupCategory()" },
     page = { "app.GUI600200PartsContentsList", "updateListItem(System.Int32, via.gui.SelectItem, System.Int32)" },
     pages_owner = { "app.GUI600200PartsContentsList", "get_MyOwner()" },
@@ -360,6 +365,40 @@ function guide.light_rows(weapon_of)
         end)
 
         return yes and sdk.to_ptr(1) or retval
+    end)
+end
+
+-- getIDFromFixed returns -1 for the appended movies (base game 0x64286f0).
+function guide.caption_movies(movies)
+    if not (movies and PLAY.caption and PLAY.set_movie and PLAY.movie_id and PLAY.settings and PLAY.movies) then
+        return
+    end
+
+    local function caption(page)
+        local fixed = page and number(page:get_field("_CaptionMovie"))
+        local movie = movies[fixed]
+        if not movie then
+            return
+        end
+
+        local manager = sdk.get_managed_singleton("app.VariousDataManager")
+        local settings = manager and manager:call(PLAY.settings)
+        local data = settings and settings:call(PLAY.movies)
+        local list = data and data:get_type_definition():is_a("app.user_data.ActionGuidanceMovieData")
+            and data:get_field("_DataList")
+        local row = list and movie.index < list:get_size() and list:get_element(movie.index)
+        local id = row and row:get_field("_IDSerializable")
+        if id and id:get_type_definition():is_a("app.ActionGuidanceMovie.ID_Serializable")
+            and number(id:get_field("_Value")) == fixed then
+            row:call(PLAY.movie_id, movie.id)
+            page:call(PLAY.set_movie, movie.id)
+        end
+    end
+
+    sdk.hook(sdk.find_type_definition("app.GUI600200PartsCaption"):get_method(PLAY.caption), function(args)
+        if core.cfg.enabled then
+            core.guard("play guide movie", caption, sdk.to_managed_object(args[3]))
+        end
     end)
 end
 

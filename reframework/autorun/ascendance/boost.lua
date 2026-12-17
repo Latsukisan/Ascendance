@@ -225,6 +225,12 @@ local function raise_armor(p)
     end
 end
 
+-- requestBoost (0xdc3429) also runs for usages without a consumption row.
+function boost.confirm()
+    boost.decided = boost.rules.param.ErrorInputIntervalTime
+    set_condition(ON)
+end
+
 -- Check boost.available first. `quiet` skips the rumble, for motions that have their own.
 function boost.request(usage, quiet)
     local u = row(usage)
@@ -264,7 +270,6 @@ function boost.request(usage, quiet)
     end
 
     boost.interval = boost.rules.param.ActivateIntervalTime
-    boost.decided = boost.rules.param.ErrorInputIntervalTime
 
     if not boost.mode then -- useGaugeValue, beta 0xdc3e10
         boost.gauge = clamp(boost.gauge - cost)
@@ -285,7 +290,7 @@ function boost.request(usage, quiet)
         core.guard("boost vibration", vibrate)
     end
 
-    set_condition(ON) -- whatever the timer, the next update checks it (requestBoost, beta 0xdc2ea0)
+    boost.confirm()
     return true
 end
 

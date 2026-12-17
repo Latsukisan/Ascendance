@@ -12,7 +12,8 @@ local training = require("ascendance.training")
 local hints = require("ascendance.hints")
 local wp00 = require("ascendance.wp00")
 local wp03 = require("ascendance.wp03")
-local weapons = { wp00, wp03 }
+local wp10 = require("ascendance.wp10")
+local weapons = { wp00, wp03, wp10 }
 local common = require("ascendance.data.common")
 
 local function weapon_of(p)
@@ -36,6 +37,7 @@ end
 core.guard("install", guide.install, weapon_of)
 core.guard("install", guide.light_rows, weapon_of)
 core.guard("install", guide.label_tabs, common.play_guide.tabs)
+core.guard("install", guide.caption_movies, common.play_guide.movies)
 core.guard("install", guide.mark_new, common.play_guide.new)
 core.guard("install", combo.install, weapon_of)
 core.guard("install", combo.install_log)
@@ -306,7 +308,7 @@ re.on_draw_ui(function()
     number("Boost Bracer level", "bracer_level", 1, #boost.rules.levels)
     choice("Boost Gauge", "hud_size", "Small", "Default", "Large", "Hidden")
     choice("Boost Gauge Display", "hud_display", "Fixed", "Dynamic")
-    choice("Evasion Input Settings for Weapons (Long Sword)", "evade_input", "Type 1", "Type 2")
+    choice("Evasion Input Settings for Weapons (Long Sword, Insect Glaive)", "evade_input", "Type 1", "Type 2")
 
     if imgui.tree_node("Bindings") then
         pad_buttons("Controller: Boost on", "pad_boost_toggle")

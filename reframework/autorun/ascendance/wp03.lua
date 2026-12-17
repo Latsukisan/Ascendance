@@ -5,6 +5,7 @@ local bracer = require("ascendance.bracer")
 local fx = require("ascendance.fx")
 local kit = require("ascendance.kit")
 local sound = require("ascendance.sound")
+local shells = require("ascendance.shell")
 local data = require("ascendance.data.wp03")
 
 local TACHI = core.enum("app.WeaponDef.TYPE", "TACHI")
@@ -140,9 +141,6 @@ local BURST = core.api {
     joint_rotation = { "via.Joint", "get_Rotation()" },
     valid = { "via.GameObject", "get_Valid()" },
     weapon = { "app.HunterCharacter", "get_Weapon()" },
-    info_init = { "app.cShellShootingInfo", ".ctor()" },
-    start_pos = { "ace.cShellShootingInfoBase", "set_StartPos(System.Nullable`1<via.vec3>)" },
-    start_rot = { "ace.cShellShootingInfoBase", "set_StartRot(System.Nullable`1<via.Quaternion>)" },
     create_shell = { "app.Weapon",
         "createShell(System.Int32, app.cShellShootingInfo, System.Action`1<ace.ShellBase>)" },
     attach = { "app.mcShellAttach", "setupAttachInfoForHitShell(via.Joint, via.mat4)" },
@@ -491,18 +489,6 @@ local function alive(index, record)
         and em:call(BURST.enemy_flag, ENEMY_READY) == true and browser:call(BURST.enemy_spent) ~= true
 end
 
-local function shell_attach(shell)
-    local list = shell:get_field("_MiniCompUpdator"):get_field("_MiniComponentsList")
-    local items = list:get_field("_Array")
-
-    for i = 0, list:get_field("_Count") - 1 do
-        local part = items:get_element(i)
-        if part and part:get_type_definition():is_a("app.mcShellAttach") then
-            return part
-        end
-    end
-end
-
 -- One delayed slash: created at the recorded hit point, rotated by the hit's effect angle, then attached to the
 -- joint. mcShellAttach places a hit shell only once, on its first update.
 local function shoot(p, weapon, record, at)
@@ -512,22 +498,9 @@ local function shoot(p, weapon, record, at)
     local s = -math.sin(half)
     local q = product({ x = front.x * s, y = front.y * s, z = front.z * s, w = math.cos(half) },
         { x = 0, y = 0, z = math.sin(roll), w = math.cos(roll) })
-    local info = sdk.create_instance("app.cShellShootingInfo"):add_ref()
-    info:call(BURST.info_init)
-    local start = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.vec3>"))
-    start:set_field("_HasValue", true)
-    start:set_field("_Value", at)
-    info:call(BURST.start_pos, start)
-    local facing = ValueType.new(sdk.find_type_definition("System.Nullable`1<via.Quaternion>"))
-    facing:write_byte(0x0, 1)
-
-    for i, part in ipairs({ q.x, q.y, q.z, q.w }) do
-        facing:write_dword(0x10 + (i - 1) * 4, string.unpack("<I4", string.pack("<f", part)))
-    end
-
-    info:call(BURST.start_rot, facing)
+    local info = shells.info(at, q)
     local shell = weapon:call(BURST.create_shell, data.burst.shell + pending.phase, info, nil)
-    local attach = shell and shell_attach(shell)
+    local attach = shell and shells.component(shell, "app.mcShellAttach")
     if attach then
         attach:call(BURST.attach, record.joint, rotation_matrix(q))
     end
