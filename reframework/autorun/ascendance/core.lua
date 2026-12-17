@@ -12,6 +12,7 @@ local DEFAULTS = {
     hint_boosted_shown = 0,
     bracer_level = 1, -- the beta reads this from the equipped bracer
     pad_boost_toggle = 4096 + 8192, -- L3 + R3, as in the beta
+    pad_boost_action = 1024 + 16 + 128, -- R1 + △ + ○
     -- names of ace.ACE_MKB_KEY.INDEX, each with a second key
     key_boost_toggle = "G",
     key_boost_toggle_2 = false,
@@ -713,7 +714,15 @@ local function key_down(...)
     return false
 end
 
--- The base game has no command for the Boost inputs, so they are read raw, the pad as a via.hid.GamePadButton mask.
+-- The default chord uses the game's attack key delays.
+function core.default_action_pad()
+    return core.cfg.pad_boost_action == DEFAULTS.pad_boost_action
+end
+
+local function pad_down(buttons, mask)
+    return mask ~= 0 and buttons & mask == mask
+end
+
 local held, pressed, raw = {}, {}, {}
 
 function core.poll_input()
@@ -743,8 +752,8 @@ function core.poll_input()
 
     local now = {
         boost_action = core.guard("keys", key_down, cfg.key_boost_action, cfg.key_boost_action_2) == true,
-        boost_toggle = (cfg.pad_boost_toggle ~= 0 and buttons & cfg.pad_boost_toggle == cfg.pad_boost_toggle)
-            or toggle_key,
+        pad_boost_action = not core.default_action_pad() and pad_down(buttons, cfg.pad_boost_action),
+        boost_toggle = pad_down(buttons, cfg.pad_boost_toggle) or toggle_key,
     }
 
     for name, down in pairs(now) do

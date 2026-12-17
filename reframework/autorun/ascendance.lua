@@ -191,11 +191,30 @@ end)
 
 -- via.hid.GamePadButton bits, in rows of four
 local PAD_BUTTONS = {
-    { "D-pad up", 1 }, { "D-pad down", 2 }, { "D-pad left", 4 }, { "D-pad right", 8 },
-    { "Triangle / Y", 16 }, { "Cross / A", 32 }, { "Square / X", 64 }, { "Circle / B", 128 },
-    { "L1 / LB", 256 }, { "L2 / LT", 512 }, { "R1 / RB", 1024 }, { "R2 / RT", 2048 },
-    { "L3 / LS", 4096 }, { "R3 / RS", 8192 },
+    { 1, "↑" }, { 2, "↓" }, { 4, "←" }, { 8, "→" },
+    { 256, "L1", "LB" }, { 512, "L2", "LT" }, { 1024, "R1", "RB" }, { 2048, "R2", "RT" },
+    { 16, "△", "Y" }, { 32, "✕", "A" }, { 64, "□", "X" }, { 128, "○", "B" },
+    { 4096, "L3", "LS" }, { 8192, "R3", "RS" },
 }
+
+local function pad_summary(mask)
+    local ps_buttons, xbox_buttons = {}, {}
+
+    for _, button in ipairs(PAD_BUTTONS) do
+        local bit, ps, xbox = table.unpack(button)
+        if mask & bit ~= 0 then
+            ps_buttons[#ps_buttons + 1] = ps
+            xbox_buttons[#xbox_buttons + 1] = xbox or ps
+        end
+    end
+
+    if #ps_buttons == 0 then
+        return "none"
+    end
+
+    local ps, xbox = table.concat(ps_buttons, " + "), table.concat(xbox_buttons, " + ")
+    return ps == xbox and ps or ps .. " / " .. xbox
+end
 
 local key_names -- what the key lists show: no key, then every key in the game's order
 
@@ -240,26 +259,27 @@ re.on_draw_ui(function()
     end
 
     local function pad_buttons(label, key)
-        local mask, names = cfg[key] or 0, {}
+        local mask = cfg[key] or 0
+        imgui.text(label .. ": " .. pad_summary(mask))
 
-        for _, button in ipairs(PAD_BUTTONS) do
-            if mask & button[2] ~= 0 then
-                names[#names + 1] = button[1]
-            end
-        end
-
-        imgui.text(label .. ": " .. (#names > 0 and table.concat(names, " + ") or "none"))
-
-        for i, button in ipairs(PAD_BUTTONS) do
-            if i % 4 ~= 1 then
+        for column = 1, 4 do
+            if column > 1 then
                 imgui.same_line()
             end
 
-            local hit, on = imgui.checkbox(button[1] .. "##" .. key, mask & button[2] ~= 0)
-            if hit then
-                mask = on and mask | button[2] or mask & ~button[2]
-                cfg[key], changed = mask, true
+            imgui.begin_group()
+
+            for i = column, #PAD_BUTTONS, 4 do
+                local bit, ps, xbox = table.unpack(PAD_BUTTONS[i])
+                local name = xbox and ps .. " / " .. xbox or ps
+                local hit, on = imgui.checkbox(name .. "##" .. key, mask & bit ~= 0)
+                if hit then
+                    mask = on and mask | bit or mask & ~bit
+                    cfg[key], changed = mask, true
+                end
             end
+
+            imgui.end_group()
         end
 
         if imgui.button("Default##" .. key) then
@@ -290,6 +310,7 @@ re.on_draw_ui(function()
 
     if imgui.tree_node("Bindings") then
         pad_buttons("Controller: Boost on", "pad_boost_toggle")
+        pad_buttons("Controller: Boost Action", "pad_boost_action")
 
         if not key_names then
             list_keys()

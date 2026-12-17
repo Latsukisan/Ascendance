@@ -1805,9 +1805,7 @@ local function stance_input(p, host, dt, cancel, flags)
     local pre, open = kit.window(cancel, "BOOST_ACTION_FINISH", frame)
     local slash = parts.taken(p, "ATTACK_01", pre, open or kit.in_window(cancel, "All", frame))
 
-    -- holding the keyboard key counts as holding ATTACK_SP_B
-    if phase2 and (not (core.keep(p, "KEEP_ATTACK_SP_B") or core.held("boost_action"))
-        or slash) then
+    if phase2 and (not kit.boost_action_held(p) or slash) then
         return wp03.start(p, "finish", p.motion_id, FROM_STANCE)
     end
 end

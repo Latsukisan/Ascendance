@@ -143,11 +143,11 @@ local KEY_SIT = core.enum("app.PlayerKey.PAD", "SIT")
 local KEY_CAMERA_LOCK = core.enum("app.PlayerKey.PAD", "CAMERA_LOCK_CHANGE")
 local KEY_SLINGER = core.enum("app.PlayerKey.PAD", "SLINGER_SHOOT")
 local KEY_DRAWN_SLINGER = core.enum("app.PlayerKey.PAD", "WP_ON_SLINGER_SHOOT")
-local MKB_DRAW = core.enum("app.PlayerKey.MKB", "WEAPON_ON")
+local PAD_DRAW = { core.enum("app.PlayerKey.PAD", "WEAPON_ON") }
 
 local MKB_BOOST_ACTION = { -- the keys the Boost Action key presses with mouse and keyboard
     attack_00 = core.enum("app.PlayerKey.MKB", "ATTACK_00"),
-    draw = MKB_DRAW,
+    draw = core.enum("app.PlayerKey.MKB", "WEAPON_ON"),
     attack_01 = core.enum("app.PlayerKey.MKB", "ATTACK_01"),
     attack_sp_b = core.enum("app.PlayerKey.MKB", "ATTACK_SP_B"),
 }
@@ -766,6 +766,11 @@ local masked = { frame = nil, timer = nil, from = nil, on = false, toggle = fals
 local STANCES = { "cIdle", "cMove", "cMoveStop", "cMoveTurn", "cAimIdle", "cAimWalk", "cAimWalkStop" }
 local SHEATHES = { "cWpOff", "cWpMoveOff", "cWpDodgeOff" }
 
+function kit.boost_action_held(p)
+    return core.held("boost_action") or core.held("pad_boost_action")
+        or core.default_action_pad() and core.keep(p, "KEEP_ATTACK_SP_B")
+end
+
 -- Actions whose sheathe row takes the Boost Action chord (cWpOffJudge.executePrepareAction, beta 0xfb21b0) without a row
 -- that starts one: the chord hides the commands below it and waits for the next action.
 local KEEPS_CHORD = { "cFall", "cJump", "cStepUpCancelJump", "cWallDashSlipDown", "cWallDashToFallSlash",
@@ -1056,6 +1061,8 @@ function kit.new(wp, data, spec)
         if not boost.available("BOOST") then
             -- the beta resets both commands while Boost could not turn on (applyButtonMaskForCharacter 0x17c25a)
             wp.kept.BOOST_ACTION_SINGLE, taken = nil, false
+        elseif taken and not core.default_action_pad() then
+            masked.chord = true
         elseif core.pressed("boost_action") then
             taken = taken or open
 
@@ -1144,20 +1151,16 @@ function kit.new(wp, data, spec)
             and chord_taken(p, false, true) and boost.available("ACTION")
     end
 
-    -- The sheathes look at the held buttons, not at a press: ATTACK_SP_B and both attack buttons, those not longer than
-    -- key_lag.sheathe_hold (cWpOffCancelBoostAction, beta 0x101de90).
+    -- cWpOffCancelBoostAction (0x101de90) limits how long the attack buttons can be held.
     local function sheathe_hold(p, cancel)
         return not wp.host and wp.pair_held ~= nil and wp.pair_held < common.key_lag.sheathe_hold
-            and core.keep(p, "KEEP_ATTACK_SP_B") and parts.on_action(p, table.unpack(SHEATHES))
+            and kit.boost_action_held(p) and parts.on_action(p, table.unpack(SHEATHES))
             and parts.open(p, cancel, "BoostAction")
     end
 
     function parts.boost_window(p, cancel, flags)
-        -- Right after a draw there is no cancel window, only the draw motion's _WpOnBoostAction track, with ATTACK_00,
-        -- ATTACK_SP_B and ATTACK_01 held, or the keyboard key.
         if not wp.host and kit.in_window(flags, "Basic02_WpOnBoostAction", p.frame) and boost.available("ACTION")
-            and (core.held("boost_action") or (core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_SP_B")
-                and core.keep(p, "KEEP_ATTACK_01"))) then
+            and (core.held("boost_action") or wp.pair_held and kit.boost_action_held(p)) then
             return true
         end
 
@@ -1402,7 +1405,14 @@ function kit.new(wp, data, spec)
         local held = core.keep(p, "KEEP_ATTACK_SP_B") or core.keep(p, "KEEP_ATTACK_SP_SP_B")
         wp.trigger_edge, wp.trigger_held, wp.trigger_frame = held and not wp.trigger_held, held, kit.frame
 
-        local pair = core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_01")
+        local pair
+
+        if core.default_action_pad() then
+            pair = core.keep(p, "KEEP_ATTACK_00") and core.keep(p, "KEEP_ATTACK_01")
+        else
+            pair = core.held("pad_boost_action") or core.held("boost_action")
+        end
+
         wp.pair_held = pair and (wp.pair_held or 0) + (p.seconds or 0) or nil -- seconds
     end
 
@@ -2128,6 +2138,13 @@ end
 
 function kit.decide(decide, p, dt)
     presses.now, presses.next = presses.next, {}
+
+    if not core.default_action_pad() then
+        local pressed = core.pressed("pad_boost_action")
+        presses.now.BOOST_ACTION_SINGLE = { pushed = pressed, reported = pressed }
+        presses.started.BOOST_ACTION_SINGLE = nil
+    end
+
     kit.entered, presses.entered = presses.entered, false
     kit.deciding = true
     core.guard("weapon", decide, p, dt)
@@ -2382,16 +2399,20 @@ local function no_sheathe(judge, work, kind)
         or now:call(API.bit_on, DASH_SHEATHES[2]) == true
 end
 
--- updateBoostActionInput (beta 0x129da0) applies the keyboard chord in the draw window while sheathed.
--- The story flag 1217 is treated as cleared.
+-- updateBoostActionInput (beta 0x129da0). A custom pad chord may lack the draw button.
 local function boost_action_key(entity)
     local p = core.player
-    local manager = sdk.get_managed_singleton("app.GameInputManager")
-    local style = manager and manager:get_field("_DeviceStyle")
-
-    if not p or not core.held("boost_action") or p.hunter:call(API.riding) == true
-        or (style ~= MOUSE_STYLE and style ~= MONGOLIAN_STYLE) then
+    local pad = p and not p.drawn and core.held("pad_boost_action")
+    if not p or not (pad or core.held("boost_action")) or p.hunter:call(API.riding) == true then
         return
+    end
+
+    if not pad then
+        local manager = sdk.get_managed_singleton("app.GameInputManager")
+        local style = manager and manager:get_field("_DeviceStyle")
+        if style ~= MOUSE_STYLE and style ~= MONGOLIAN_STYLE then
+            return
+        end
     end
 
     if not p.drawn then
@@ -2403,7 +2424,7 @@ local function boost_action_key(entity)
         end
     end
 
-    local holder = entity:get_field("_ContextHolder")
+    local holder = sdk.to_managed_object(entity):get_field("_ContextHolder")
     local context = holder and holder:get_field("<Pl>k__BackingField")
     local jack = context and context:get_field("NpcJack")
 
@@ -2412,12 +2433,13 @@ local function boost_action_key(entity)
     end
 
     local commands = p.commands and p.commands:get_type_definition():is_a("app.cPlayerCommandController") and p.commands
-    local key_at = keys_of(commands and commands:get_field("_VirtualInputPc") or nil)
+    local key_at = keys_of(commands and commands:get_field(pad and "_VirtualInput" or "_VirtualInputPc"))
+    local pressed = core.pressed(pad and "pad_boost_action" or "boost_action")
 
-    for _, index in pairs(MKB_BOOST_ACTION) do
+    for _, index in pairs(pad and PAD_DRAW or MKB_BOOST_ACTION) do
         local key = key_at(index)
         if key and key:get_type_definition():get_full_name() == "app.cLaggedKey" then
-            key:call(API.add_input, core.pressed("boost_action"), false, true)
+            key:call(API.add_input, pressed, false, true)
         end
     end
 end
@@ -2544,8 +2566,9 @@ function kit.install()
 
         -- nor in the frame the Boost Action chord itself is reported (beta 0x815c1f)
         judge("app.btable.PlCommand.cWpOnJudge", API.draw_judge, function(_, work, drawing)
-            return drawing and (boost_chord(work) or (boost.available("BOOST")
-                and kit.press("BOOST_ACTION_SINGLE").reported == true))
+            if drawing and (core.default_action_pad() or core.held("boost_action")) then
+                return boost_chord(work) or (boost.available("BOOST") and kit.press("BOOST_ACTION_SINGLE").reported == true)
+            end
         end)
 
         if API.step_judge then
@@ -2647,14 +2670,11 @@ function kit.install()
 
     local entity = sdk.find_type_definition("app.cMasterPlayerControllerEntity")
 
-    -- updateInput (base game 0x84304c0) calls it right after the copy of the keyboard input, where the beta adds its
-    -- keys
+    -- updateInput (base 0x84304c0) has copied both devices before updateAimCommand.
     if API.aim_command and API.add_input and API.riding then
         sdk.hook(entity:get_method(API.aim_command), function(args)
             if kit.current and core.cfg.enabled then
-                core.guard("keyboard Boost Action", function()
-                    boost_action_key(sdk.to_managed_object(args[2]))
-                end)
+                core.guard("Boost Action input", boost_action_key, args[2])
             end
         end)
     end

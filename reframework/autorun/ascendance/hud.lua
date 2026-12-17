@@ -256,6 +256,32 @@ local function draw_keys(slots, plus, patterns, icons, held)
     end
 end
 
+local function pad_icons(mask)
+    local icons = {}
+
+    for _, pair in ipairs(PAD_ICONS) do
+        if mask & pair[1] ~= 0 then
+            icons[#icons + 1] = pair[2]
+        end
+    end
+
+    return icons
+end
+
+local function action_icons(manager)
+    if not core.default_action_pad() then
+        return pad_icons(core.cfg.pad_boost_action)
+    end
+
+    local icons = {}
+
+    for n, func in ipairs(ACTION_KEYS) do
+        icons[n] = manager:call(GUIDE.icon, PAD, manager:call(GUIDE.setting, func, NO_KEY))
+    end
+
+    return icons
+end
+
 local function draw_guides(weapon)
     local manager = sdk.get_managed_singleton("app.GUIManager")
     if not manager then
@@ -266,22 +292,14 @@ local function draw_guides(weapon)
     local device = manager:call(GUIDE.device)
     device = (device == KEYBOARD or device == MOUSE) and KEYBOARD or PAD
     local icons = manager:call(GUIDE.device_icons, device)
-    local cfg, keys = core.cfg, { {}, {} }
+    local keys
 
     if device == PAD then
-        for _, pair in ipairs(PAD_ICONS) do
-            if cfg.pad_boost_toggle & pair[1] ~= 0 and pair[2] and #keys[1] < 2 then
-                keys[1][#keys[1] + 1] = pair[2]
-            end
-        end
-
-        for n = 1, 3 do
-            local func = ACTION_KEYS[n]
-            keys[2][n] = func and manager:call(GUIDE.icon, device, manager:call(GUIDE.setting, func, NO_KEY))
-        end
+        keys = { pad_icons(core.cfg.pad_boost_toggle), action_icons(manager) }
     else
         -- the beta's Boost on keys here (MKB BOOST_ONOFF_L and R) have no binding, so it shows none
-        keys[2][1] = manager:call(GUIDE.icon, device, manager:call(GUIDE.setting, NO_BUTTON, core.KEY_ROW.action))
+        local action = manager:call(GUIDE.setting, NO_BUTTON, core.KEY_ROW.action)
+        keys = { {}, { manager:call(GUIDE.icon, device, action) } }
     end
 
     for i, row in ipairs(guides) do
@@ -682,11 +700,7 @@ local function controller_page(page)
         return
     end
 
-    local patterns = { { core.enum("app.GUIIconPad.ICON", "R3"), core.enum("app.GUIIconPad.ICON", "L3") }, {} }
-
-    for n, func in ipairs(ACTION_KEYS) do
-        patterns[2][n] = manager:call(GUIDE.icon, PAD, manager:call(GUIDE.setting, func, NO_KEY))
-    end
+    local patterns = { pad_icons(core.cfg.pad_boost_toggle), action_icons(manager) }
 
     for i, row in ipairs(PAGE_ROWS) do
         local item = items:get_element(i - 1)
