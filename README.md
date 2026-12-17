@@ -1,4 +1,7 @@
-# Ascendance backport
+# Ascendance backport (`0.0.3_IGFixed` Fork)
+
+> Forked from [LumineBot/Ascendance](https://github.com/LumineBot/Ascendance) with Insect Glaive (`Wp10`) bug fixes & gameplay polish.  
+> 基于原项目 [LumineBot/Ascendance](https://github.com/LumineBot/Ascendance) (`0.0.3`) 的操虫棍修复分支（已向原仓库提交 [PR #1](https://github.com/LumineBot/Ascendance/pull/1)）。
 
 Backports content from the *Monster Hunter Wilds: Ascendance* beta client to the base game as a
 REFramework mod.  
@@ -6,12 +9,25 @@ Current status:
 - Boost system (gauge, Boost Bracer, HUD, sounds, effects).
 - Great Sword (Wp00) moves.
 - Long Sword (Wp03) moves.
-- Insect Glaive (Wp10) moves.
+- Insect Glaive (Wp10) moves (**with `0.0.3_IGFixed` fixes below**).
+
+## `0.0.3_IGFixed` Insect Glaive Fixes / 操虫棍修复内容
+
+1. **Merged Powder Invisibility Fix (`wp10.lua`, `wp10_powder.lua`) / 合并粉尘隐身修复**  
+   Renders Lv2–Lv5 merged element clouds (`11_it10_520/521/522.efx`) and upgraded ignite VFX (`11_it10_530/531/532.efx`) directly via `fx.play` with element color & 10s decay, resolving missing `EffectParam/Wp10Dust*.user` in the base game.
+2. **Scar-Area Powder Anchor & Anti-Hide (`wp10_powder.lua`) / 伤口附近粉尘防隐藏**  
+   Anchors clouds hitting `EnemyScarCollider` (`DamageJointA == nil`) or stalled mesh queries to the nearest monster joint and blocks `mcShellMeshAttachBase.invisible()`.
+3. **Midair Just Dodge Mechanism Fix (`wp10_evade.lua`) / 空中 J 回机制修复**  
+   Spawns `Wp10Mikiri` (3m capsule, `R = 1.5m`, `offsetZ = 0.5`) at frame 0, syncs its transform every frame, triggers `0.5s` Hyper Armor with 0-frame delay on hit, and negates the triggering `(AttackOwner, HitID)` after normal i-frames end.
+4. **Midair Just Dodge VFX & SFX (`wp10.lua`, `sound.lua`, `wp10_evade.lua`) / 空中 J 回视听反馈**  
+   Plays Bow (`Wp11`) Just Dodge flash (`11_it11_050.efx`, `Group_0`) and crisp "ding" SFX (`wp_bow_efx_mikiri_success`, trigger `2882888191`) on successful trigger with no lingering body aura.
+5. **Native Parry 20-Frame Hyper Armor (`wp10_air.lua`) / 相杀成功 20 帧霸体保护**  
+   Grants 20 frames (`20 / 60.0s`) of `startHyperArmorTimer` + `HYPER_ARMOR` immediately on `CollisionLayer == 18` clash and `onParrySuccess` / `onParryHit` (`HIT`, `SUCCESS`, `RECOIL`).
 
 ## Install
 
 1. Install [REFramework](https://github.com/praydog/REFramework/releases) (Select _MHWILDS.zip_) and make sure the Loose File Loader is enabled (press _Insert_ key to toggle REFramework menu inside the game).
-2. Download the latest release [here](https://github.com/LumineBot/Ascendance/releases/latest) (Select _Source code (zip)_) or download the dev release [here](https://github.com/LumineBot/Ascendance/archive/refs/heads/main.zip). Alternatively, clone the repository.
+2. Download the latest release from [Latsukisan/Ascendance Releases](https://github.com/Latsukisan/Ascendance/releases/latest) (`Ascendance_0.0.3_IGFixed_Full.zip`) or download the dev branch [here](https://github.com/Latsukisan/Ascendance/archive/refs/heads/main.zip). Alternatively, clone the repository.
 3. Extract the content and copy the `natives` and `reframework` folders into the base game folder (`MonsterHunterWilds`), merge the folders if prompted.
 4. Settings are under *Script Generated UI → Ascendance* in the REFramework menu. Make sure it is enabled.
 
