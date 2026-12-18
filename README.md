@@ -1,7 +1,7 @@
-# Ascendance backport (`0.0.3_IGFixed` Fork)
+# Ascendance backport (`0.0.4_IGFixed` Fork)
 
 > Forked from [LumineBot/Ascendance](https://github.com/LumineBot/Ascendance) with Insect Glaive (`Wp10`) bug fixes & gameplay polish.  
-> 基于原项目 [LumineBot/Ascendance](https://github.com/LumineBot/Ascendance) (`0.0.3`) 的操虫棍修复分支（已向原仓库提交 [PR #1](https://github.com/LumineBot/Ascendance/pull/1)）。
+> 基于原项目 [LumineBot/Ascendance](https://github.com/LumineBot/Ascendance) (`0.0.3`) 的操虫棍修复分支（已向原仓库提交 [PR #1](https://github.com/LumineBot/Ascendance/pull/1)。）
 
 Backports content from the *Monster Hunter Wilds: Ascendance* beta client to the base game as a
 REFramework mod.  
@@ -9,9 +9,9 @@ Current status:
 - Boost system (gauge, Boost Bracer, HUD, sounds, effects).
 - Great Sword (Wp00) moves.
 - Long Sword (Wp03) moves.
-- Insect Glaive (Wp10) moves (**with `0.0.3_IGFixed` fixes below**).
+- Insect Glaive (Wp10) moves (**with `0.0.4_IGFixed` fixes below**).
 
-## `0.0.3_IGFixed` Insect Glaive Fixes / 操虫棍修复内容
+## `0.0.4_IGFixed` Insect Glaive Fixes / 操虫棍修复内容
 
 1. **Merged Powder Invisibility Fix (`wp10.lua`, `wp10_powder.lua`) / 合并粉尘隐身修复**  
    Renders Lv2–Lv5 merged element clouds (`11_it10_520/521/522.efx`) and upgraded ignite VFX (`11_it10_530/531/532.efx`) directly via `fx.play` with element color & 10s decay, resolving missing `EffectParam/Wp10Dust*.user` in the base game.
@@ -30,10 +30,12 @@ Current status:
 8. **Tornado / Inverted Powder Detonation & Sound Auto-Reload (`wp10_powder.lua`, `sound.lua`, `ascendance.lua`) / 飞圆斩引爆粉尘与音库自动恢复**  
    Prevents vanilla `evDmgPreProcess` from rejecting valid `powder_hits` (including `940` sensor and scar-anchored clouds), sets `_IsSetupSuccessed = true` on anchored clouds, adds `Motion 47` 2.0m sweep parity, and makes `sound.lua` isolate `pcall` loads and re-verify banks on weapon/handling changes.
 
-## Install
+9. **Focus-Mode Jump Ownership Fix (`wp10.lua`, `wp10_air.lua`) / 集中模式起跳所有权修复**
+   Adds one-shot request tokens and source-action matching for custom `rise`/`inverted` jumps, preventing reused `cSelfJump` instances from hijacking native Focus Mode jumps or inheriting stale direction/state.
+
 
 1. Install [REFramework](https://github.com/praydog/REFramework/releases) (Select _MHWILDS.zip_) and make sure the Loose File Loader is enabled (press _Insert_ key to toggle REFramework menu inside the game).
-2. Download the latest release from [Latsukisan/Ascendance Releases](https://github.com/Latsukisan/Ascendance/releases/latest) (`Ascendance_0.0.3_IGFixed_Full.zip`) or download the dev branch [here](https://github.com/Latsukisan/Ascendance/archive/refs/heads/main.zip). Alternatively, clone the repository.
+Download the latest release from [Latsukisan/Ascendance Releases](https://github.com/Latsukisan/Ascendance/releases/latest) (`Ascendance_0.0.4_IGFixed_Full.zip`) or download the dev branch [here](https://github.com/Latsukisan/Ascendance/archive/refs/heads/main.zip). Alternatively, clone the repository.
 3. Extract the content and copy the `natives` and `reframework` folders into the base game folder (`MonsterHunterWilds`), merge the folders if prompted.
 4. Settings are under *Script Generated UI → Ascendance* in the REFramework menu. Make sure it is enabled.
 

@@ -266,18 +266,27 @@ end
 function air.install(wp)
     local td = sdk.find_type_definition("app.Wp10Action.cSelfJump")
 
-    local function match_custom(obj, enter)
+    local function match_custom(p, obj, enter)
         if enter then
+            local from_action = p.category and p.category * 1000 + p.index or nil
             local pending = wp.pending
             if pending and (pending.name == "rise" or pending.name == "inverted")
+                and pending.request_token and not pending.request_claimed
+                and pending.born and pending.born >= kit.frame - 1
+                and pending.from_action == from_action
                 and core.same(pending.action, obj) then
+                pending.request_claimed = true
                 return pending
             end
 
             local current = wp.state
             if current and current.fresh and not current.started
+                and current.request_token and not current.request_claimed
+                and current.born and current.born >= kit.frame - 1
                 and (current.name == "rise" or current.name == "inverted")
+                and current.from_action == from_action
                 and core.same(current.action, obj) then
+                current.request_claimed = true
                 return current
             end
 
@@ -285,7 +294,8 @@ function air.install(wp)
         end
 
         local current = wp.state
-        if current and (current.name == "rise" or current.name == "inverted")
+        if current and current.request_claimed
+            and (current.name == "rise" or current.name == "inverted")
             and core.same(current.action, obj) then
             return current
         end
@@ -303,7 +313,8 @@ function air.install(wp)
         sdk.hook(td:get_method(method), function(args)
             override = false
             local p = wp.player()
-            local state = p and match_custom(sdk.to_managed_object(args[2]), enter) or nil
+            local state = p and match_custom(p, sdk.to_managed_object(args[2]), enter) or nil
+
             if p and state then
                 override = true
                 local was_started = state.started

@@ -228,6 +228,10 @@ local function candidate(p, name)
         return nil
     end
 
+    if name == "rise" or name == "inverted" then
+        wp.request_seq = (wp.request_seq or 0) + 1
+    end
+
     restore(wp.pending)
     local id = data.actions[class]
 
@@ -242,6 +246,8 @@ local function candidate(p, name)
         born = kit.frame,
         changes = {},
         from = { id = p.bank << 12 | p.motion_id, frame = p.frame, sliding = current == "cWpSlidingOn" },
+        from_action = p.category and p.category * 1000 + p.index or nil,
+        request_token = (name == "rise" or name == "inverted") and wp.request_seq or nil,
     }
 
     if name == "rise" then
@@ -291,7 +297,9 @@ local function entered(p, category, index, starting)
     end
 
     local pending, old = wp.pending, wp.state
+    local from_action = p.category and p.category * 1000 + p.index or nil
     local selected = pending and pending.category == category and pending.index == index
+        and pending.from_action == from_action
     local class = wp.class(category, index)
     local state = selected and pending or { category = category, index = index, class = class, changes = {} }
 
@@ -457,6 +465,7 @@ function wp.leave()
     core.guard("powder reset", powder.leave, wp)
     core.guard("input reset", commands.leave, wp)
     wp.ready, wp.motion_component, wp.host, wp.state, wp.pending = false, nil, nil, nil, nil
+    wp.request_seq = nil
     wp.gesture, wp.sheathed, wp.curves, wp.rest, wp.heard = nil, nil, nil, nil, nil
     wp.boost_press, wp.refused, wp.kept, wp.trigger_held, wp.trigger_row = nil, false, {}, false, false
     wp.last_red_timer, wp.was_red_soon, wp.red_fading = nil, nil, nil
