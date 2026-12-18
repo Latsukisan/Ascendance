@@ -101,6 +101,7 @@ local function take(weapon)
         core.guard("weapon change", current.leave)
     end
 
+    sound.reset()
     current, kit.current = weapon, weapon and weapon.parts
 
     if weapon then
@@ -115,6 +116,7 @@ local function remove()
     core.guard("bracer", bracer.destroy, p and p.hunter)
     hud.destroy()
     fx.clear()
+    sound.reset()
     core.player, pending = nil, nil
 end
 
@@ -240,6 +242,8 @@ re.on_draw_ui(function()
     end
 
     local cfg, changed = core.cfg, false
+    imgui.text("Version: 0.0.3_IGFixed (GS / LS / IG)")
+    imgui.text("Sound: " .. tostring(sound.status))
 
     local function option(label, key)
         local hit

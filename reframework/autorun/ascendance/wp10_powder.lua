@@ -333,11 +333,14 @@ local function spawn(wp, p, info)
 
         if not anchor and mesh then
             mesh:call(API.attach, info)
+        elseif anchor and mesh then
+            pcall(function() mesh:set_field("_IsSetupSuccessed", true) end)
         end
 
         local mesh_addr = mesh and mesh:get_address() or nil
         cloud = { part = part, shell = object, kind = kind, level = 0, value = value, enemy = enemy,
-            effects = object:get_field("_CallEffectComponent"), anchor = anchor, mesh_addr = mesh_addr }
+            effects = object:get_field("_CallEffectComponent"), anchor = anchor, mesh_addr = mesh_addr,
+            spawn_pos = pos }
         clouds[part:get_address()] = cloud
         if mesh_addr then
             mesh_clouds[mesh_addr] = cloud
@@ -414,7 +417,7 @@ local function check(wp, cloud, info, before)
     local mark = row and row[2] == attack:get_field("_GeneralValue1") and row[1]
 
     if before then
-        if mark == 4 and attack:get_field("_IsSensor") then
+        if mark and mark >= 1 and mark <= 4 and (mark ~= 4 or attack:get_field("_IsSensor")) then
             return success
         end
 
@@ -427,7 +430,13 @@ local function check(wp, cloud, info, before)
 
     local object = info:call(API.attacker)
     local owner = object and hunter:call(nil, key:call(nil, object))
-    local at = owner and owner:call(core.API.handling) and position(cloud)
+    local valid_owner = (owner and owner:call(core.API.handling)) ~= nil
+    if not valid_owner then
+        local p = wp.player()
+        valid_owner = p ~= nil and p.handling ~= nil
+    end
+
+    local at = valid_owner and position(cloud)
     if at then
         centers[#centers + 1] = at
         cloud.hit = true
@@ -448,16 +457,11 @@ local function damage_hook(wp, method, before)
         local cloud = clouds[sdk.to_int64(args[2])]
         if cloud and wp.player() then
             result = core.guard("powder hit", check, wp, cloud, sdk.to_managed_object(args[3]), before)
-            if result and not (before and result == success) then
+            if result then
                 return sdk.PreHookResult.SKIP_ORIGINAL
             end
         end
     end, function(retval)
-
-        if before and result == success and sdk.to_int64(retval) & 0xffffffff ~= pass then
-            return retval
-        end
-
         return result and sdk.to_ptr(result) or retval
     end)
 end
@@ -582,7 +586,26 @@ local function reached(cloud)
 end
 
 -- The dust timer expires at 0xc8270b. FadeRate reads the shell timer paused at 0x607cef8.
-function powder.update()
+function powder.update(wp, p)
+    -- Motion 47 (back-inverted phase 2) omits set 940 (r=2.0m sensor) unlike 41/44/50/53; emulate its 2.0m sweep.
+    if p and p.bank == data.bank and p.motion_id == 47 and p.frame >= 0 and p.frame <= 15 then
+        local h_obj = p.hunter and p.hunter:call(core.API.character_object)
+        local h_tf = h_obj and h_obj:call(core.API.object_transform)
+        local h_pos = h_tf and h_tf:call(core.API.transform_position)
+        if h_pos then
+            local sweep = Vector3f.new(h_pos.x, h_pos.y + 1.0, h_pos.z)
+            for _, cloud in pairs(clouds) do
+                if not cloud.expired and not cloud.hit then
+                    local at = position(cloud)
+                    if at and (at - sweep):length() <= 2.0 then
+                        centers[#centers + 1] = at
+                        cloud.hit = true
+                    end
+                end
+            end
+        end
+    end
+
     for id, cloud in pairs(clouds) do
         if not cloud.expired then
             sync_anchor(cloud)
@@ -656,10 +679,11 @@ local function install_mesh_attach_guards()
 
                 local mesh = sdk.to_managed_object(args[2])
                 if mesh and (mesh:get_field("_MeshQueryFrameCount") or 0) >= 6 then
-                    local at = position(cloud)
+                    local at = position(cloud) or cloud.spawn_pos
                     local rescued = at and make_scar_anchor(cloud.enemy, nil, at)
                     if rescued then
                         cloud.anchor = rescued
+                        pcall(function() mesh:set_field("_IsSetupSuccessed", true) end)
                         local obj = cloud.shell and cloud.shell:call(API.object)
                         if obj and API.set_draw_self then
                             obj:call(API.set_draw_self, true)

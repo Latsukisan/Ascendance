@@ -267,7 +267,13 @@ local function effect(wp, p, insect)
 
     local entry = data.effects.kinsect
     local parent = insect:call(API.object):call(core.API.object_transform)
-    wp.insect_effect = fx.play { path = entry.path, parent = parent, joint = entry.joint, kind = "weapon" }
+    wp.insect_effect = fx.play {
+        path = entry.path,
+        parent = parent,
+        joint = entry.joint,
+        kind = "weapon",
+        defer_start = true,
+    }
     if wp.insect_effect then
         sound.trigger(p.hunter, entry.sound)
     end

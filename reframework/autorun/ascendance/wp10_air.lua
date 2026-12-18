@@ -117,6 +117,32 @@ local function heading(p, dir)
     return angle > 0 and "left" or "right"
 end
 
+local function layer_motion(p)
+    local layer = p.layer
+    if layer and core.API.layer_bank and core.API.layer_motion then
+        return layer:call(core.API.layer_bank), layer:call(core.API.layer_motion)
+    end
+
+    return p.bank, p.motion_id
+end
+
+local function phase_motion_over(p, state, expected_bank, expected_id)
+    local bank, mid = layer_motion(p)
+    if bank == expected_bank and mid == expected_id then
+        state.phase_seen = true
+        return motions.over(p)
+    end
+
+    if not state.phase_seen then
+        state.phase_retry = (state.phase_retry or 0) + 1
+        if state.phase_retry <= 4 then
+            motions.set(p, expected_bank << 12 | expected_id)
+        end
+    end
+
+    return false
+end
+
 local function start(wp, p, state)
     if state.started then
         return
@@ -125,6 +151,8 @@ local function start(wp, p, state)
     local input = state.action:call(API.input)
     local dir = input:call(API.active) and input:call(API.dir) or nil
     state.air_phase = 0
+    state.phase_seen = false
+    state.phase_retry = 0
 
     if state.name == "inverted" then
         state.dir, state.heading = dir, heading(p, dir)
@@ -159,7 +187,7 @@ local function phase(wp, p, state)
     end
 
     if state.air_phase == 0 then
-        if motions.over(p) then
+        if phase_motion_over(p, state, data.bank, state.motion) then
             p.hunter:call(API.fly)
 
             if not rise then
@@ -167,6 +195,8 @@ local function phase(wp, p, state)
             end
 
             state.air_phase = 1
+            state.phase_seen = false
+            state.phase_retry = 0
             motions.set(p, wp.motion(state.motion + 1))
 
             if rise then
@@ -174,8 +204,10 @@ local function phase(wp, p, state)
             end
         end
     elseif state.air_phase == 1 then
-        if motions.over(p) then
+        if phase_motion_over(p, state, data.bank, state.motion + 1) then
             state.air_phase = 2
+            state.phase_seen = false
+            state.phase_retry = 0
             local side = state.heading == "left" or state.heading == "right"
             motions.set(p, side and wp.motion(state.motion + 2) or (data.main_bank << 12 | 190))
         end
@@ -234,6 +266,33 @@ end
 function air.install(wp)
     local td = sdk.find_type_definition("app.Wp10Action.cSelfJump")
 
+    local function match_custom(obj, enter)
+        if enter then
+            local pending = wp.pending
+            if pending and (pending.name == "rise" or pending.name == "inverted")
+                and core.same(pending.action, obj) then
+                return pending
+            end
+
+            local current = wp.state
+            if current and current.fresh and not current.started
+                and (current.name == "rise" or current.name == "inverted")
+                and core.same(current.action, obj) then
+                return current
+            end
+
+            return nil
+        end
+
+        local current = wp.state
+        if current and (current.name == "rise" or current.name == "inverted")
+            and core.same(current.action, obj) then
+            return current
+        end
+
+        return nil
+    end
+
     local function bind(method, enter)
         if not method then
             return
@@ -243,14 +302,14 @@ function air.install(wp)
 
         sdk.hook(td:get_method(method), function(args)
             override = false
-            local state = enter and wp.pending or wp.state
             local p = wp.player()
-            if p and state and (state.name == "rise" or state.name == "inverted")
-                and core.same(state.action, sdk.to_managed_object(args[2])) then
+            local state = p and match_custom(sdk.to_managed_object(args[2]), enter) or nil
+            if p and state then
                 override = true
+                local was_started = state.started
                 core.guard("glaive jump", start, wp, p, state)
 
-                if not enter and state.started then
+                if not enter and was_started then
                     core.guard("glaive jump phase", phase, wp, p, state)
                 end
 

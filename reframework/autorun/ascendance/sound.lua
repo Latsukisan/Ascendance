@@ -1,7 +1,11 @@
 local core = require("ascendance.core")
 local hud = require("ascendance.data.common").hud
 
-local sound = { checked = nil, loaded = {} }
+local sound = { checked = nil, handling = nil, next_check = 0, loaded = {}, status = "idle" }
+
+function sound.reset()
+    sound.checked, sound.handling, sound.weapon, sound.next_check = nil, nil, nil, 0
+end
 local _, gauge = next(hud and hud.sounds or {})
 
 local API = core.api {
@@ -239,66 +243,97 @@ local function known(container, wanted)
 end
 
 local function make_global(list_data, trigger_id)
-    local infos = list_data and API.triggers and list_data:call(API.triggers)
-    for j = 0, infos and infos:get_size() - 1 or -1 do
+    local ok, infos = pcall(function() return list_data and API.triggers and list_data:call(API.triggers) end)
+    if not ok or not infos then
+        return
+    end
+
+    for j = 0, infos:get_size() - 1 do
         local info = infos:get_element(j)
         if info and info:call(API.id) == trigger_id then
-            info:set_field("_OffsetJointHash", 0xffffffff)
-            info:set_field("_OffsetFollow", false)
-            info:set_field("_Global", true)
+            pcall(function()
+                info:set_field("_OffsetJointHash", 0xffffffff)
+                info:set_field("_OffsetFollow", false)
+                info:set_field("_Global", true)
+            end)
         end
     end
+end
+
+local function load_userdata(type_name, path)
+    local data = sound.loaded[path]
+    if not data then
+        local ok, created = pcall(sdk.create_userdata, type_name, path)
+        if ok and created then
+            data = created:add_ref()
+            sound.loaded[path] = data
+        end
+    end
+    return data
 end
 
 -- `weapon` is the weapon's own list, { file, trigger }, and the bank list with its wave data, { media, bank }. The
 -- weapons' effect banks hold events only, they are silent without the second bank.
 function sound.update(p, weapon)
+    local now = os.clock()
     for id, t in pairs(timed) do
-        if os.clock() >= t.ends then
+        if now >= t.ends then
             timed[id] = nil
             parameter(id, t.after)
         end
     end
 
-    if not core.warmed() or (core.same(sound.checked, p.hunter) and sound.weapon == weapon) then
+    if not core.warmed() then
+        return
+    end
+
+    local same_target = core.same(sound.checked, p.hunter)
+        and core.same(sound.handling, p.handling)
+        and sound.weapon == weapon
+    if same_target and now < (sound.next_check or 0) then
         return
     end
 
     if not API.component or not API.lists or not API.triggers or not API.id or not API.load then
+        sound.status = "missing sound API"
         return
     end
 
-    local container = p.hunter:call(API.object):call(API.component, sdk.typeof("soundlib.SoundContainer"))
+    local obj = p.hunter:call(API.object)
+    local container = obj and obj:call(API.component, sdk.typeof("soundlib.SoundContainer"))
     if not container then
+        sound.status = "no SoundContainer"
         return
     end
 
-    sound.checked, sound.weapon = p.hunter, weapon
+    sound.checked, sound.handling, sound.weapon = p.hunter, p.handling, weapon
+    sound.next_check = now + 1.5
+
     local wanted, lists = {}, { { ROOT .. weapon.file, "soundlib.SoundTriggerInfoListData", weapon.trigger } }
     local bank_entries = { weapon }
-    local global_ids = {}
+    local extra_lists, extra_banks, global_ids = {}, {}, {}
 
     if weapon.insect then
         lists[#lists + 1] = { ROOT .. weapon.insect.file, "soundlib.SoundTriggerInfoListData", weapon.insect.trigger }
         bank_entries[#bank_entries + 1] = weapon.insect
     end
 
+    for _, list in ipairs(LISTS) do
+        lists[#lists + 1] = list
+    end
+
     if weapon.extra then
         for _, ex in ipairs(weapon.extra) do
             if ex.file and ex.trigger then
-                lists[#lists + 1] = { ROOT .. ex.file, "soundlib.SoundTriggerInfoListData", ex.trigger, ex.global }
+                extra_lists[#extra_lists + 1] = { ROOT .. ex.file, "soundlib.SoundTriggerInfoListData", ex.trigger, ex.global }
                 if ex.global then
                     global_ids[ex.trigger] = true
                 end
             end
             if ex.media and ex.bank then
-                bank_entries[#bank_entries + 1] = ex
+                extra_banks[#extra_banks + 1] = ex
             end
         end
-    end
-
-    for _, list in ipairs(LISTS) do
-        lists[#lists + 1] = list
     end
 
     for _, list in ipairs(lists) do
@@ -306,56 +341,99 @@ function sound.update(p, weapon)
             wanted[list[3]] = true
         end
     end
-
-    if API.banks and API.bank_path then
-        for _, bank in ipairs(bank_entries) do
-            if not has_bank(container, bank.bank) then
-                local path = ROOT .. bank.media
-                local data = sound.loaded[path]
-                if not data then
-                    data = sdk.create_userdata("soundlib.SoundBankListData", path)
-                    if data then
-                        data = data:add_ref()
-                        sound.loaded[path] = data
-                    end
-                end
-                if data then
-                    container:call(API.load, data)
-                end
-            end
+    for _, list in ipairs(extra_lists) do
+        if list[3] then
+            wanted[list[3]] = true
         end
     end
 
     local found = known(container, wanted)
 
+    -- 1. Core weapon / insect / gauntlet / GUI trigger lists first (original Ascendance order), isolated with pcall.
     for _, list in ipairs(lists) do
         if list[3] and not found[list[3]] then
-            local data = sound.loaded[list[1]]
-            if not data then
-                data = sdk.create_userdata(list[2], list[1])
+            pcall(function()
+                local data = load_userdata(list[2], list[1])
                 if data then
-                    data = data:add_ref()
-                    sound.loaded[list[1]] = data
+                    container:call(API.load, data)
                 end
-            end
-            if data then
-                if list[4] then
-                    make_global(data, list[3])
+            end)
+        end
+    end
+
+    -- 2. Core weapon & insect media banks.
+    if API.banks and API.bank_path then
+        for _, bank in ipairs(bank_entries) do
+            pcall(function()
+                if not has_bank(container, bank.bank) then
+                    local data = load_userdata("soundlib.SoundBankListData", ROOT .. bank.media)
+                    if data then
+                        container:call(API.load, data)
+                    end
                 end
-                container:call(API.load, data)
-            end
+            end)
+        end
+    end
+
+    -- 3. Extra (e.g. Bow Just Dodge SFX) banks & trigger lists, isolated so they never interfere with core Wp10 audio.
+    if API.banks and API.bank_path then
+        for _, bank in ipairs(extra_banks) do
+            pcall(function()
+                if not has_bank(container, bank.bank) then
+                    local data = load_userdata("soundlib.SoundBankListData", ROOT .. bank.media)
+                    if data then
+                        container:call(API.load, data)
+                    end
+                end
+            end)
+        end
+    end
+
+    for _, list in ipairs(extra_lists) do
+        if list[3] and not found[list[3]] then
+            pcall(function()
+                local data = load_userdata(list[2], list[1])
+                if data then
+                    if list[4] then
+                        make_global(data, list[3])
+                    end
+                    container:call(API.load, data)
+                end
+            end)
         end
     end
 
     if next(global_ids) then
-        local existing = container:call(API.lists)
-        for i = 0, existing and existing:call("get_Count") - 1 or -1 do
-            local list_data = existing:call("get_Item", i)
-            for id in pairs(global_ids) do
-                make_global(list_data, id)
+        pcall(function()
+            local existing = container:call(API.lists)
+            for i = 0, existing and existing:call("get_Count") - 1 or -1 do
+                local list_data = existing:call("get_Item", i)
+                for id in pairs(global_ids) do
+                    make_global(list_data, id)
+                end
+            end
+        end)
+    end
+
+    -- Record compact diagnostic status for the REFramework UI.
+    local ok_stat, stat = pcall(function()
+        local now_found = known(container, wanted)
+        local core_bank = API.banks and API.bank_path and has_bank(container, weapon.bank)
+        local core_trig = now_found[weapon.trigger] == true
+        local ex_ok = true
+        for _, ex in ipairs(extra_banks) do
+            if not (API.banks and API.bank_path and has_bank(container, ex.bank)) then
+                ex_ok = false
             end
         end
-    end
+        for _, ex in ipairs(extra_lists) do
+            if not now_found[ex[3]] then
+                ex_ok = false
+            end
+        end
+        return string.format("bank=%s trig=%s extra=%s", tostring(core_bank), tostring(core_trig), tostring(ex_ok))
+    end)
+    sound.status = ok_stat and stat or "check err"
 end
 
 return sound

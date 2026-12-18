@@ -23,6 +23,12 @@ Current status:
    Plays Bow (`Wp11`) Just Dodge flash (`11_it11_050.efx`, `Group_0`) and crisp "ding" SFX (`wp_bow_efx_mikiri_success`, trigger `2882888191`) on successful trigger with no lingering body aura.
 5. **Native Parry 20-Frame Hyper Armor (`wp10_air.lua`) / 相杀成功 20 帧霸体保护**  
    Grants 20 frames (`20 / 60.0s`) of `startHyperArmorTimer` + `HYPER_ARMOR` immediately on `CollisionLayer == 18` clash and `onParrySuccess` / `onParryHit` (`HIT`, `SUCCESS`, `RECOIL`).
+6. **Vault / Inverted Slash / Rising Slash Standing-Pose Teleport Fix (`wp10_air.lua`) / 撑杆跳・逆飞圆・飞天翔突站立瞬移修复**  
+   Fixes `cSelfJump.doEnter()` failing to intercept `rise`/`inverted` (which left the reused `cSelfJump` instance dirty) and verifies Layer 0 `(bank, motion_id)` before `motions.over(p)` advances jump phases.
+7. **Kinsect Drill Trail Scale & Origin-Stretch Fix (`fx.lua`, `wp10_kinsect.lua`) / 蓄力放虫拖尾 60 倍放大与原点拉丝修复**  
+   Syncs world position before `set_Parent`, applies `set_LocalScale` after `set_Parent` (fixing 100x scale inversion with mods like `DynamicKinsectResizer.lua`), and defers `START` by 1 frame for `11_it10_510.efx`.
+8. **Tornado / Inverted Powder Detonation & Sound Auto-Reload (`wp10_powder.lua`, `sound.lua`, `ascendance.lua`) / 飞圆斩引爆粉尘与音库自动恢复**  
+   Prevents vanilla `evDmgPreProcess` from rejecting valid `powder_hits` (including `940` sensor and scar-anchored clouds), sets `_IsSetupSuccessed = true` on anchored clouds, adds `Motion 47` 2.0m sweep parity, and makes `sound.lua` isolate `pcall` loads and re-verify banks on weapon/handling changes.
 
 ## Install
 

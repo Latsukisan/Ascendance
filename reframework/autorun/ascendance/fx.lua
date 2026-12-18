@@ -97,9 +97,8 @@ local function place(transform, spec)
         offset = core.turned(turn, offset)
     end
 
-    transform:call(API.set_scale, Vector3f.new(s, s, s))
-
     if spec.detached then
+        transform:call(API.set_scale, Vector3f.new(s, s, s))
         local joint = spec.joint and spec.joint ~= "" and spec.parent:call(API.joint, spec.joint)
         local at = joint and joint:call(API.joint_position) or spec.parent:call(API.world)
         local facing = joint and joint:call(API.joint_rotation) or spec.parent:call(API.rotation)
@@ -110,6 +109,15 @@ local function place(transform, spec)
         return
     end
 
+    local joint = spec.joint and spec.joint ~= "" and spec.parent:call(API.joint, spec.joint)
+    local at = spec.position or (joint and joint:call(API.joint_position)) or spec.parent:call(API.world)
+    local facing = (joint and joint:call(API.joint_rotation)) or spec.parent:call(API.rotation)
+    if at and facing then
+        local q = core.product(facing, turn)
+        transform:call(API.set_world, at + core.turned(facing, offset))
+        transform:call(API.set_rotation, Quaternion.new(q.w, q.x, q.y, q.z))
+    end
+
     transform:call(API.set_parent, spec.parent)
 
     if spec.joint and spec.joint ~= "" then
@@ -118,6 +126,7 @@ local function place(transform, spec)
 
     transform:call(API.set_position, offset)
     transform:call(API.set_local_rotation, turn)
+    transform:call(API.set_scale, Vector3f.new(s, s, s))
 
     if spec.position then
         transform:call(API.set_world, spec.position + core.turned(spec.parent:call(API.rotation), offset))
@@ -155,6 +164,11 @@ local function make(handle, spec)
 
     if spec.externs and API.add_extern and API.extern_name and API.extern_color and COLOR then
         core.guard("effect parameters", externs, player, spec.externs, spec.switches)
+    end
+
+    if spec.defer_start then
+        handle.player, handle.defer_start, handle.scale = player, true, spec.scale or 1
+        return
     end
 
     player:call(API.set_action, START)
@@ -229,7 +243,9 @@ function fx.stop(handle)
 
     if handle.player then
         handle.stopping = true
-        send(handle, FINISH)
+        if not handle.defer_start then
+            send(handle, FINISH)
+        end
     end
 end
 
@@ -243,7 +259,9 @@ function fx.kill(handle)
 
     if handle.player then
         handle.stopping, handle.stopped = true, 10
-        send(handle, KILL)
+        if not handle.defer_start then
+            send(handle, KILL)
+        end
     end
 end
 
@@ -271,6 +289,26 @@ function fx.update(dt)
         if fresh then
             handle.spec = nil
             core.guard("effect", make, handle, spec)
+        elseif handle.defer_start then
+            handle.defer_start = false
+            if handle.stopping then
+                destroy(handle)
+                table.remove(fx.live, i)
+                goto continue_fx
+            elseif handle.player then
+                if handle.object and handle.scale then
+                    local s = handle.scale
+                    pcall(function()
+                        local tf = handle.object:call(API.transform)
+                        if tf then
+                            tf:call(API.set_scale, Vector3f.new(s, s, s))
+                        end
+                    end)
+                end
+                pcall(function() handle.player:call(API.set_action, START) end)
+                handle.started = true
+                fresh = true
+            end
         end
 
         if handle.waiting then
@@ -278,11 +316,13 @@ function fx.update(dt)
         end
 
         local ok, state = pcall(function() return handle.player:call(API.state) end)
-        if not ok or (not fresh and state == FINISHED) or (handle.stopped or 0) > 5
+        if not ok or (not fresh and not handle.defer_start and state == FINISHED) or (handle.stopped or 0) > 5
             or (handle.age > 60 and not handle.loop) then
             destroy(handle)
             table.remove(fx.live, i)
         end
+
+        ::continue_fx::
     end
 end
 
